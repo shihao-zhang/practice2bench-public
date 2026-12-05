@@ -33,7 +33,9 @@ def _reveal(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _audit(args: argparse.Namespace) -> dict[str, Any]:
-    return audit_transcript(args.task_dir, args.transcript, format=args.format)
+    return audit_transcript(
+        args.task_dir, args.transcript, format=args.format, harness=args.harness
+    )
 
 
 def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -92,4 +94,7 @@ def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     audit.add_argument("task_dir", type=Path)
     audit.add_argument("transcript", type=Path)
     audit.add_argument("--format", choices=["auto", "text", "jsonl"], default="auto")
+    audit.add_argument(
+        "--harness", help="read a native transcript using this harness's importer"
+    )
     audit.set_defaults(handler=_audit)

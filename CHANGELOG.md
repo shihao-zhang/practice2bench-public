@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0a3
+
+- Add Claude Code, OpenCode and Antigravity adapters for native trace import, snapshots, document tasks and independent judging.
+- Read OpenCode v2 exports through the official session command and capture actual model IDs from CLI-reported evidence.
+- Support explicit numeric loopback model endpoints for Claude Code and OpenCode, with local endpoint disclosure and temporary profiles.
+- Audit blind transcripts through the selected harness importer. Include three synthetic session formats, offline interoperability tests and opt-in real CLI smoke trials.
+
 ## v0.2.0a1
 
 - Require enough observations, a two-sided Fisher exact p-value ≤ 0.05, and an A/B rate difference exceeding A/A spread for a directional comparison.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "practice2bench"
-version = "0.2.0a2"
+version = "0.2.0a3"
 description = "Turn expert decisions from Codex sessions into runnable regression tasks."
 readme = "README.md"
 requires-python = ">=3.11"

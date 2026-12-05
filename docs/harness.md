@@ -1,6 +1,15 @@
 # Test a harness and model together
 
-`p2b harness list --json` shows available adapters, installed CLI versions and declared capabilities. Select the source harness when importing a trace. The document runner and judge both use the selected harness's isolated document API. A missing capability produces a structured error. This prerelease ships the Codex adapter.
+`p2b harness list --json` shows available adapters, installed CLI versions and declared capabilities. Select the source harness when importing a trace. The document runner and judge both use the selected harness's isolated document API. A missing capability produces a structured error.
+
+| Harness argument | Input | Adapter guide |
+| --- | --- | --- |
+| `codex` | Rollout JSONL | [Codex](adapters/codex.md) |
+| `claude-code` | Project session JSONL | [Claude Code](adapters/claude-code.md) |
+| `opencode` | JSON from `opencode session export` | [OpenCode](adapters/opencode.md) |
+| `antigravity` | Native `transcript_full.jsonl` | [Antigravity](adapters/antigravity.md) |
+
+Use the same harness argument to audit an interview. For example, `p2b author audit-transcript TASK session.local.json --harness opencode` parses the native export and compares the pre-reveal records against the candidate markers. The audit scans the original text fields as well as normalized messages, including fields omitted from the working Episode. The source digest links the two views of the same input. Select a private transcript for this operation. Its results contain counts and a fingerprint.
 
 ## Create a combination
 

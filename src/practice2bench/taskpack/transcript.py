@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from practice2bench.episode.models import Episode
+from practice2bench.harness.records import rows, timestamp
 
 from .blind import _fragments, _strings
 from .pack import STATE_FILE, read_state
@@ -110,9 +114,69 @@ def audit_records(
         return result
 
 
+def _source_rows(data: bytes) -> Iterator[Any]:
+    # An exported JSON session is a container. JSONL carries one record per line.
+    try:
+        obj = json.loads(data)
+    except ValueError:
+        yield from rows(data)
+        return
+    if isinstance(obj, dict) and isinstance(obj.get("messages"), list):
+        yield {k: v for k, v in obj.items() if k != "messages"}
+        yield from obj["messages"]
+    else:
+        yield obj
+
+
+def _source_stamp(record: Any) -> datetime | None:
+    if isinstance(record, dict):
+        for key in ("timestamp", "created_at"):
+            if key in record:
+                return timestamp(record[key])
+        info = record.get("info")
+        times = (info if isinstance(info, dict) else record).get("time")
+        if isinstance(times, dict):
+            return timestamp(times.get("created"))
+    return None
+
+
+def _native_records(data: bytes, episode: Episode) -> Iterator[AuditRecord]:
+    # The work Episode intentionally omits reasoning and some metadata. Scan
+    # those fields locally, without copying them into the task or audit output.
+    normalized: dict[datetime | None, list[str]] = defaultdict(list)
+    for event in episode.events:
+        normalized[event.ts].extend(_strings(event.model_dump(mode="json")))
+    for record in _source_rows(data):
+        stamp = _source_stamp(record)
+        yield AuditRecord(_strings(record) + normalized.pop(stamp, []), stamp)
+    for stamp, texts in normalized.items():
+        yield AuditRecord(texts, stamp)
+
+
 def audit_transcript(
-    pack: Path, transcript: Path, *, format: str = "auto"
+    pack: Path,
+    transcript: Path,
+    *,
+    format: str = "auto",
+    harness: str | None = None,
 ) -> dict[str, Any]:
+    if harness:
+        from practice2bench.harness.base import CapabilityUnavailable, TraceImporter
+        from practice2bench.harness.registry import get_harness
+
+        if format != "auto":
+            raise ValueError(
+                "Select either a native harness or a plain transcript format"
+            )
+        adapter = get_harness(harness)
+        if not isinstance(adapter, TraceImporter):
+            raise CapabilityUnavailable(f"{harness} cannot import a native transcript")
+        episode = adapter.import_trace(transcript)
+        data = transcript.read_bytes()
+        if hashlib.sha256(data).hexdigest() != episode.source.sha256:
+            raise ValueError("Transcript changed during import")
+        records = _native_records(data, episode)
+        return audit_records(pack, records, episode.source.sha256)
     if format not in {"auto", "jsonl", "text"}:
         raise ValueError("Expected auto, jsonl or text transcript format")
     jsonl = format == "jsonl" or (
