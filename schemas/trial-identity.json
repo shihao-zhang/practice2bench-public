@@ -1,0 +1,89 @@
+{
+  "properties": {
+    "harness": {
+      "title": "Harness",
+      "type": "string"
+    },
+    "harness_version": {
+      "title": "Harness Version",
+      "type": "string"
+    },
+    "combo_sha256": {
+      "title": "Combo Sha256",
+      "type": "string"
+    },
+    "snapshot_sha256": {
+      "title": "Snapshot Sha256",
+      "type": "string"
+    },
+    "snapshot_manifest": {
+      "additionalProperties": true,
+      "title": "Snapshot Manifest",
+      "type": "object"
+    },
+    "requested_model": {
+      "title": "Requested Model",
+      "type": "string"
+    },
+    "actual_model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actual Model"
+    },
+    "model_vendor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model Vendor"
+    },
+    "phase": {
+      "enum": [
+        "aa",
+        "ab"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "trial": {
+      "minimum": 1,
+      "title": "Trial",
+      "type": "integer"
+    },
+    "batch_id": {
+      "title": "Batch Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "harness",
+    "harness_version",
+    "combo_sha256",
+    "snapshot_sha256",
+    "snapshot_manifest",
+    "requested_model",
+    "actual_model",
+    "model_vendor",
+    "phase",
+    "sequence",
+    "trial",
+    "batch_id"
+  ],
+  "title": "TrialIdentity",
+  "type": "object"
+}

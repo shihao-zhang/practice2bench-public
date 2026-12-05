@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from fractions import Fraction
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,8 @@ class Run:
     reason: str
     criteria: list[dict[str, Any]]
     critical: list[str]
+    info: dict[str, Any]
+    judge_blocked: str | None
 
     @classmethod
     def load(cls, directory: Path) -> Run:
@@ -77,10 +80,39 @@ class Run:
             detail = verdict.get("reason") or ", ".join(
                 str(err["reason"]) for err in verdict.get("errors", [])
             )
+            info = {
+                k: meta[k]
+                for k in (
+                    "combo_sha256",
+                    "snapshot_sha256",
+                    "harness",
+                    "harness_version",
+                    "model_vendor",
+                    "requested_model",
+                    "actual_model",
+                    "sequence",
+                    "trial",
+                    "batch_id",
+                    "phase",
+                )
+                if k in meta
+            }
+            if "snapshot_manifest" in meta:
+                info["snapshot_files"] = {
+                    f["scope"] + "/" + f["path"]: f["sha256"]
+                    for f in meta["snapshot_manifest"]["files"]
+                }
+            flow = verdict.get("data_flow_plan") or meta.get("data_flow_plan", {}).get(
+                "grading", {}
+            )
             return cls(
                 id=meta.get("run_id", directory.name),
                 task=task,
-                config=meta["config_sha256"],
+                config=meta.get("combo_sha256") or meta["config_sha256"],
+                info=info,
+                judge_blocked=flow.get("blocked_reason")
+                if flow.get("withheld_criteria") or flow.get("requests")
+                else None,
                 effective_config=meta.get("effective_config_sha256"),
                 timestamp=timestamp.timestamp(),
                 version=verdict.get("task_version", meta["task_version"]),
@@ -170,11 +202,35 @@ def _aa(runs: list[Run], config: str) -> dict[str, Any]:
     }
 
 
+def _differences(left: list[Run], right: list[Run]) -> dict[str, Any]:
+    if not left or not right or not left[0].info or not right[0].info:
+        return {}
+    a, b = left[0].info, right[0].info
+    fields = {}
+    for name in ("harness", "harness_version", "requested_model", "snapshot_sha256"):
+        if a.get(name) != b.get(name):
+            fields[name] = {"a": a.get(name), "b": b.get(name)}
+    files_a = a.get("snapshot_files", {})
+    files_b = b.get("snapshot_files", {})
+    changed = [
+        name
+        for name in sorted(files_a.keys() | files_b.keys())
+        if files_a.get(name) != files_b.get(name)
+    ]
+    return {
+        "fields": fields,
+        "snapshot_files": changed,
+        "interpretation": "whole combination"
+        if len(fields) > 1
+        else "single recorded change",
+    }
+
+
 def build_report(
     roots: list[Path],
     *,
     aa: str | None = None,
-    ab: tuple[str, str] | None = None,
+    ab: tuple[str, ...] | None = None,
     baseline_roots: list[Path] | None = None,
 ) -> dict[str, Any]:
     measured = read_runs(roots)
@@ -188,13 +244,31 @@ def build_report(
         [*historical, *measured], key=lambda r: (r.task, r.timestamp, r.id)
     )
     configs = {r.config for r in records}
+
+    def resolve(alias: str) -> str:
+        if alias in configs:
+            return alias
+        matches = {r.config for r in records if r.info.get("snapshot_sha256") == alias}
+        if len(matches) > 1:
+            raise ValueError(
+                "Snapshot belongs to several combinations, supply combo_sha256"
+            )
+        return next(iter(matches), alias)
+
+    aa = resolve(aa) if aa else None
+    if ab:
+        ab = tuple(resolve(name) for name in ab)
+    elif (
+        not aa and len(configs) > 1 and all("combo_sha256" in r.info for r in measured)
+    ):
+        ab = tuple(dict.fromkeys(r.config for r in measured))
     selected = set(ab or ()) | ({aa} if aa else set())
     if selected - configs:
         raise ValueError(
             "Unknown configuration: " + ", ".join(sorted(selected - configs))
         )
-    if ab and ab[0] == ab[1]:
-        raise ValueError("A/B needs two distinct configurations")
+    if ab and (len(ab) < 2 or len(set(ab)) != len(ab)):
+        raise ValueError("A/B needs at least two distinct combinations")
     tasks: list[dict[str, Any]] = []
     for task_id in sorted({r.task for r in records}):
         runs = [r for r in records if r.task == task_id]
@@ -213,21 +287,29 @@ def build_report(
         reference_runs = (
             [r for r in runs if r.id in historical_ids] if historical else runs
         )
-        ref = _aa(reference_runs, baseline) if baseline is not None else None
-        if ref:
+
+        def reference(
+            target: str, reference_runs: list[Run] = reference_runs
+        ) -> dict[str, Any]:
+            ref = _aa(reference_runs, target)
             ref["source"] = (
                 "separate earlier runs"
                 if historical
                 else "repeated runs in the supplied set"
             )
-            ref["run_ids"] = [r.id for r in reference_runs if r.config == baseline]
-        comparison = None
-        if ab and ref:
-            _comparable([r for r in runs if r.config in {*ab, baseline}])
+            ref["run_ids"] = [r.id for r in reference_runs if r.config == target]
+            return ref
+
+        ref = reference(baseline) if baseline else None
+        comparisons = []
+        for pair in combinations(ab or (), 2):
+            reference_id = aa or pair[0]
+            pair_ref = reference(reference_id)
+            _comparable([r for r in runs if r.config in {*pair, reference_id}])
             compared = [
-                r for r in runs if r.id not in historical_ids and r.config in ab
+                r for r in runs if r.id not in historical_ids and r.config in pair
             ]
-            earlier = [r.timestamp for r in reference_runs if r.config == baseline]
+            earlier = [r.timestamp for r in reference_runs if r.config == reference_id]
             if (
                 historical
                 and earlier
@@ -237,7 +319,7 @@ def build_report(
                 raise ValueError(
                     "The separate A/A baseline must precede the A/B observations"
                 )
-            a, b = (_counts([r for r in compared if r.config == cfg]) for cfg in ab)
+            a, b = (_counts([r for r in compared if r.config == cfg]) for cfg in pair)
             difference = (
                 _ratio(b) - _ratio(a) if a["eligible"] and b["eligible"] else None
             )
@@ -248,20 +330,26 @@ def build_report(
                 and None not in effective
             )
             comparison = {
-                "config_a": ab[0],
-                "config_b": ab[1],
+                "config_a": pair[0],
+                "config_b": pair[1],
                 "a": a,
                 "b": b,
                 "difference": _fraction(difference) if difference is not None else None,
-                **comparison_decision(a, b, ref, identical),
+                **comparison_decision(a, b, pair_ref, identical),
                 "attribution": "same_effective_configuration" if identical else None,
             }
+            comparison["reference"] = pair_ref
+            comparison["changes"] = _differences(
+                pools.get(pair[0], []), pools.get(pair[1], [])
+            )
+            comparisons.append(comparison)
         tasks.append(
             {
                 "id": task_id,
                 "configurations": {cfg: _counts(pool) for cfg, pool in pools.items()},
                 "aa": ref,
-                "ab": comparison,
+                "ab": comparisons[0] if len(comparisons) == 1 else None,
+                "comparisons": comparisons,
                 "critical_failures": [
                     {"run_id": r.id, "criterion_id": criterion}
                     for r in runs
@@ -270,6 +358,10 @@ def build_report(
                 "runs": [
                     {
                         "id": r.id,
+                        "combination": {
+                            k: v for k, v in r.info.items() if k != "snapshot_files"
+                        },
+                        "judge_blocked": r.judge_blocked,
                         "phase": "baseline" if r.id in historical_ids else "observed",
                         "config": r.config,
                         "effective_config_sha256": r.effective_config,
@@ -298,4 +390,22 @@ def build_report(
                 ],
             }
         )
-    return {"heuristic": HEURISTIC, "tasks": tasks}
+    alerts = []
+    for reason in sorted({r.judge_blocked for r in records if r.judge_blocked}):
+        alerts.append(
+            {
+                "reason": reason,
+                "runs": [r.id for r in records if r.judge_blocked == reason],
+                "action": "Choose a judge from a different model vendor."
+                if reason == "judge_vendor_conflict"
+                else "Pin the SUT and judge model IDs and identify their vendors.",
+            }
+        )
+    if ab and len(ab) > 2:
+        alerts.append(
+            {
+                "reason": "multiple_comparisons",
+                "action": "More pairs increase the chance of observing differences by chance.",
+            }
+        )
+    return {"heuristic": HEURISTIC, "alerts": alerts, "tasks": tasks}

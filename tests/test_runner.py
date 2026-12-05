@@ -72,7 +72,7 @@ def test_plan_predictions_and_boundary(setup, tmp_path):
         run_batch(TASK, config, out, 1, 10, 30, plan_only=True)["grading"][
             "implementation"
         ]
-        == "codex"
+        == "none"
     )
     assert not out.exists()
 

@@ -1,4 +1,4 @@
-"""Blind judge inputs, recorded decisions, and the clean Codex adapter."""
+"""Blind judge inputs, recorded decisions, and the clean harness adapter."""
 
 from __future__ import annotations
 
@@ -13,7 +13,17 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from practice2bench.codex_process import CodexError, invoke_document
+from practice2bench.harness.base import (
+    CapabilityUnavailable,
+    DocumentHarness,
+    Harness,
+    check_version,
+    provider_for,
+)
+from practice2bench.harness.legacy import original_adapter
+from practice2bench.harness.registry import get_harness
+from practice2bench.harness.snapshot import load_manifest
+from practice2bench.harness.vendors import UNPINNED, model_vendor, vendor_gate
 
 Status = Literal["met", "unmet", "undecidable"]
 
@@ -174,21 +184,148 @@ def parse_response(raw: str) -> CheckResult:
 
 
 @dataclass
-class CodexJudge:
-    timeout: float = 120
-    name: str = "codex"
-    service: str = "OpenAI via Codex CLI"
+class UnselectedJudge:
+    name: str = "none"
+    service: str = "local checks only"
+    blocked_reason: str = "judge_vendor_unknown"
 
     def assess(self, evidence: JudgeInput) -> str:
+        raise RuntimeError("No external judge selected")
+
+
+@dataclass
+class HarnessJudge:
+    adapter: Harness
+    model: str
+    subjects: tuple[str, ...]
+    expected_version: str | None = None
+    timeout: float = 120
+    runtime: dict[str, Any] = field(default_factory=dict)
+    actual_models: list[str] = field(default_factory=list, init=False)
+    _checked: bool = field(default=False, init=False)
+    prepared_version: str | None = field(default=None, init=False)
+    name: str = field(init=False)
+    service: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.name = self.adapter.name
+        self.runtime = {**self.runtime, "model": self.model}
+        self.service = provider_for(self.adapter, self.runtime)
+
+    def preflight(self) -> None:
+        if not isinstance(self.adapter, DocumentHarness):
+            raise CapabilityUnavailable(f"{self.name} cannot run the document judge")
+        self.prepared_version = check_version(
+            self.adapter, self.expected_version or self.prepared_version
+        )
+
+    def ensure_version(self) -> None:
+        if not self._checked:
+            self.preflight()
+            self._checked = True
+
+    @property
+    def blocked_reason(self) -> str | None:
+        reasons = {
+            vendor_gate(m, self.subjects) for m in [self.model, *self.actual_models]
+        }
+        if "judge_vendor_conflict" in reasons:
+            return "judge_vendor_conflict"
+        if "judge_vendor_unknown" in reasons:
+            return "judge_vendor_unknown"
+        return None
+
+    def assess(self, evidence: JudgeInput) -> str:
+        if self.blocked_reason:
+            return encoded(
+                {"status": "undecidable", "reason": self.blocked_reason}
+            ).decode()
+        if not isinstance(self.adapter, DocumentHarness):
+            raise JudgeFailure("capability_unavailable")
+        self.ensure_version()
         with tempfile.TemporaryDirectory(prefix="p2b-judge-") as tmp:
             try:
-                return invoke_document(
+                response = self.adapter.run(
                     evidence.prompt(),
                     CheckResult.model_json_schema(),
                     Path(tmp),
                     self.timeout,
+                    runtime=dict(self.runtime),
                 )
             except subprocess.TimeoutExpired as exc:
                 raise JudgeFailure("timeout") from exc
-            except CodexError as exc:
-                raise JudgeFailure(exc.kind) from exc
+            except (ValueError, RuntimeError) as exc:
+                raise JudgeFailure(getattr(exc, "kind", "judge_runtime_error")) from exc
+            if (
+                response.actual_model
+                and response.actual_model not in self.actual_models
+            ):
+                self.actual_models.append(response.actual_model)
+            return response.text
+
+
+class CodexJudge(HarnessJudge):
+    """Legacy direct caller, subject to the same vendor policy as the CLI."""
+
+    def __init__(
+        self,
+        timeout: float = 120,
+        *,
+        model: str = UNPINNED,
+        subjects: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(original_adapter, model, subjects, timeout=timeout)
+
+
+def select_judge(
+    task: Path,
+    spec: str | None,
+    subjects: tuple[str, ...],
+    *,
+    snapshot: Path | None = None,
+    versions: dict[str, str] | None = None,
+) -> Judge:
+    if not spec or spec in {"none", "fake"}:
+        if snapshot:
+            raise ValueError("A judge snapshot requires --judge HARNESS:MODEL")
+        return FakeJudge.for_task(task) if spec == "fake" else UnselectedJudge()
+    name, separator, model = spec.partition(":")
+    if separator and not model.strip():
+        raise ValueError("Specify the judge as HARNESS:MODEL")
+    adapter = get_harness(name)
+    expected = (versions or {}).get(name)
+    runtime = {}
+    if snapshot:
+        freeze = load_manifest(snapshot)
+        if freeze["agent"] != name:
+            raise ValueError("Wrong harness for judge snapshot")
+        expected = freeze["agent_version"]
+        runtime = freeze["runtime"]
+    return HarnessJudge(adapter, model or UNPINNED, subjects, expected, runtime=runtime)
+
+
+def describe(judge: Judge) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "role": "judge",
+        "implementation": judge.name,
+        "service": judge.service,
+    }
+    if isinstance(judge, HarnessJudge):
+        data.update(
+            harness=judge.name,
+            harness_version=judge.expected_version,
+            requested_model=judge.model,
+            model_vendor=model_vendor(judge.model),
+        )
+    if reason := getattr(judge, "blocked_reason", None):
+        data["blocked_reason"] = reason
+    return data
+
+
+def transfer_plan(judge: Judge, requests: list[dict[str, Any]]) -> dict[str, Any]:
+    flow = describe(judge)
+    if flow.get("blocked_reason") and requests:
+        flow["withheld_criteria"] = [r["criterion_id"] for r in requests]
+        requests = []
+    flow["requests"] = requests
+    return flow

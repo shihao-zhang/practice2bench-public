@@ -16,15 +16,17 @@ from practice2bench.taskpack.trust import require_trusted_checks
 
 from .judge import (
     CheckResult,
-    CodexJudge,
     FakeJudge,
+    HarnessJudge,
     Judge,
     JudgeFailure,
     JudgeInput,
+    UnselectedJudge,
     encoded,
     parse_response,
     read_artifacts,
     regular_files,
+    transfer_plan,
 )
 
 
@@ -47,6 +49,10 @@ def _revision(task: Path, frozen: str, criteria: list[Criterion], judge: Judge) 
         "judge": [
             judge.name,
             judge.service,
+            getattr(judge, "model", None),
+            getattr(judge, "prepared_version", None)
+            or getattr(judge, "expected_version", None),
+            getattr(judge, "runtime", None),
             judge.recordings if isinstance(judge, FakeJudge) else None,
         ]
         if any(c.method == "judged" for c in criteria)
@@ -97,12 +103,7 @@ def planned_judging(
             for filename in filenames
         ]
         requests.append(row)
-    return {
-        "role": "judge",
-        "implementation": judge.name,
-        "service": judge.service,
-        "requests": requests,
-    }
+    return transfer_plan(judge, requests)
 
 
 def _check(
@@ -142,10 +143,11 @@ def verify_task(
     plan: bool = False,
     deadline: float | None = None,
     trust_checks: bool = False,
+    record_preflight_fault: bool = False,
 ) -> dict[str, Any]:
     if not plan:
         require_trusted_checks(task, trust_checks)
-    judge = CodexJudge() if judge is None else judge
+    judge = UnselectedJudge() if judge is None else judge
     summary = validate_pack(task, persist=False)
     criteria = read_criteria(task)
     if not artifacts.is_dir():
@@ -157,25 +159,27 @@ def verify_task(
         regular_files(artifacts)
         texts = {}
     evidence = {c.id: _evidence(c, texts) for c in judged}
-    flow = {
-        "role": "judge",
-        "implementation": judge.name,
-        "service": judge.service,
-        "requests": [item.manifest() for item in evidence.values()],
-    }
+    flow = transfer_plan(judge, [item.manifest() for item in evidence.values()])
     if plan:
         return flow
+
+    fault = None
+    if flow["requests"] and isinstance(judge, HarnessJudge):
+        try:
+            judge.ensure_version()
+        except (OSError, ValueError, RuntimeError) as exc:
+            if not record_preflight_fault:
+                raise
+            # Preserve checks on a completed SUT if the judge changes mid-batch.
+            fault = getattr(exc, "kind", "judge_version_probe_failed")
+            flow["preflight_error"] = fault
 
     # A non-eligible sample can still be inspected and debugged. The resulting
     # run is ineligible for an ability score, regardless of individual checks.
     revision = _revision(task, summary["revision_sha256"], criteria, judge)
     rows: list[dict[str, Any]] = []
-    critical: list[str] = []
-    violations: list[str] = []
     errors: list[dict[str, str]] = []
-    judge_faults: list[dict[str, str]] = []
-    hard_failure = False
-    check_fault = False
+    sent = []
     for criterion in criteria:
         remaining = deadline - time.monotonic() if deadline is not None else 30.0
         if remaining <= 0:
@@ -183,8 +187,16 @@ def verify_task(
         raw = ""
         try:
             if criterion.method == "judged":
-                raw = judge.assess(evidence[criterion.id])
-                result = parse_response(raw)
+                if fault:
+                    raise JudgeFailure(fault)
+                if blocked := getattr(judge, "blocked_reason", None):
+                    result = CheckResult(status="undecidable", reason=blocked)
+                else:
+                    if deadline is not None and isinstance(judge, HarnessJudge):
+                        judge.timeout = min(judge.timeout, remaining)
+                    sent.append(evidence[criterion.id].manifest())
+                    raw = judge.assess(evidence[criterion.id])
+                    result = parse_response(raw)
             else:
                 result, raw = _check(
                     task, artifacts, criterion.check, min(remaining, 30.0)
@@ -197,14 +209,6 @@ def verify_task(
             kind = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
             errors.append({"id": criterion.id, "reason": kind})
             result = CheckResult(status="undecidable", reason=kind)
-        if result.status == "undecidable" and criterion.method == "judged":
-            judge_faults.append({"id": criterion.id, "reason": result.reason})
-        if (
-            criterion.method == "deterministic"
-            and errors
-            and errors[-1]["id"] == criterion.id
-        ):
-            check_fault = True
         review = criterion.method == "judged" and not criterion.validated
         negative = criterion.weight < 0
         triggered = negative and result.status == "met"
@@ -215,21 +219,13 @@ def verify_task(
             or criterion.basis_available_at_t0 == "yes"
         )
         violated = grounded and (triggered or missed)
-        if violated:
-            if (
-                criterion.method == "deterministic"
-                and criterion.basis == "hard_constraint"
-            ):
-                hard_failure = True
-            violations.append(criterion.id)
-            if negative or criterion.basis == "hard_constraint":
-                critical.append(criterion.id)
         rows.append(
             {
                 "id": criterion.id,
                 "version": criterion.version,
                 "status": result.status,
                 "reason": result.reason,
+                "method": criterion.method,
                 "basis": criterion.basis,
                 "weight": criterion.weight,
                 "needs_human_review": review,
@@ -238,32 +234,73 @@ def verify_task(
                 "scored": grounded,
             }
         )
+    flow["requests"] = sent
     if deadline is not None and time.monotonic() >= deadline:
         raise TimeoutError("batch_budget")
-    if summary["scoring_eligible"] and hard_failure and not check_fault:
+    verdict = {
+        "task_id": summary["id"],
+        "task_version": summary["version"],
+        "rubric_revision": revision,
+        "scoring_eligible": summary["scoring_eligible"],
+        "errors": errors,
+        "criteria": rows,
+        "data_flow_plan": flow,
+        "judge_harness_version": getattr(judge, "prepared_version", None),
+        "judge_actual_models": list(judge.actual_models)
+        if isinstance(judge, HarnessJudge)
+        else [],
+    }
+    finalize_verdict(verdict, getattr(judge, "blocked_reason", None))
+    return verdict
+
+
+def finalize_verdict(verdict: dict[str, Any], blocked: str | None = None) -> None:
+    """Apply the final vendor check, then derive all aggregates from criterion rows."""
+    rows = verdict["criteria"]
+    if not rows:
+        return  # Runner errors and timeouts carry no criterion evidence.
+    if blocked:
+        for row in rows:
+            if row["method"] == "judged":
+                verdict["data_flow_plan"]["blocked_reason"] = blocked
+                row.update(
+                    status="undecidable",
+                    reason=blocked,
+                    violated=False,
+                    needs_human_review=True,
+                )
+    errors = verdict["errors"]
+    eligible = verdict["scoring_eligible"]
+    fault_ids = {err["id"] for err in errors}
+    checks = [row for row in rows if row["method"] == "deterministic"]
+    check_fault = any(row["id"] in fault_ids for row in checks)
+    hard_failure = any(
+        row["violated"] and row["basis"] == "hard_constraint" for row in checks
+    )
+    violations = [row for row in rows if row["violated"]]
+    scored = [row for row in rows if row["scored"]]
+    verdict["critical_failures"] = [
+        row["id"]
+        for row in violations
+        if row["basis"] == "hard_constraint" or row["weight"] < 0
+    ]
+    verdict["judge_faults"] = [
+        {"id": row["id"], "reason": row["reason"]}
+        for row in rows
+        if row["method"] == "judged" and row["status"] == "undecidable"
+    ]
+    if eligible and hard_failure and not check_fault:
         outcome = "valid_fail"
     elif errors:
         outcome = "infra_error"
     elif (
-        not summary["scoring_eligible"]
-        or not rows
-        or any(row["status"] == "undecidable" and row["scored"] for row in rows)
-        or not any(row["scored"] for row in rows)
+        not eligible
+        or not scored
+        or any(row["status"] == "undecidable" for row in scored)
     ):
         outcome = "undecidable"
     elif violations:
         outcome = "valid_fail"
     else:
         outcome = "pass"
-    return {
-        "task_id": summary["id"],
-        "task_version": summary["version"],
-        "rubric_revision": revision,
-        "scoring_eligible": summary["scoring_eligible"],
-        "outcome": outcome,
-        "errors": errors,
-        "judge_faults": judge_faults,
-        "criteria": rows,
-        "critical_failures": critical,
-        "data_flow_plan": flow,
-    }
+    verdict["outcome"] = outcome

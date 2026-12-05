@@ -4,7 +4,7 @@
 
 `pack init` issues a random `pack_origin` in the ledger and registers its authoring location under `~/.p2b/known_packs/`. `pack validate` at that location binds the current check files to the origin. The registry stores digests. A newly downloaded or legacy pack, or a copy with changed scripts, requires explicit trust. Set `P2B_HOME` to select a private state directory. The offline demo verifies the exact shipped check files against digests embedded in the installed tool before copying them into a new local pack.
 
-Use a frozen task and a directory containing only the deliverable. The default judge runs the locally installed Codex CLI. The example also ships recorded decisions for CI.
+Use a frozen task and a directory containing only the deliverable. Select an independent judge explicitly with `--judge HARNESS:MODEL`. The default runs local checks and marks judged criteria undecidable. The example ships recorded decisions for CI. See [combination provenance and vendor policy](harness.md).
 
 ```sh
 p2b verify examples/travel-expense/task examples/travel-expense/task/p2b/samples/should_pass --plan --json
@@ -33,7 +33,7 @@ A trusted pack can implement `p2b/checks/name.py:check(artifact_dir, materials_d
 
 The adapter uses an empty temporary working directory and a separate temporary user profile for each decision. It sets `HOME`, `USERPROFILE`, `CODEX_HOME`, Unix XDG locations and Windows application-data locations. A small environment allowlist preserves the platform executable path, temporary directory, TLS/proxy settings, outer network restrictions and OpenAI authentication environment variables. For a file-backed Codex login it references only `auth.json` with a hard link inside the temporary profile. This needs a temporary directory on the same filesystem and permission to create the link. A Codex API key supplied via `CODEX_API_KEY` is also supported. Temporary authentication references and profiles are removed when the call ends.
 
-The default judge uses OpenAI through Codex with the provider-selected model. The service-side model version can change. Input bytes go over stdin. The native CLI is invoked with these options, followed by `-` for stdin.
+When selected as judge for another vendor's model, the Codex adapter uses OpenAI with the pinned model. The service-side model version can change. Input bytes go over stdin. The native CLI is invoked with these options, followed by `-` for stdin.
 
 ```text
 codex --no-daemon -a never exec --ephemeral --ignore-user-config --ignore-rules

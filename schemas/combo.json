@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "harness": {
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Harness",
+      "type": "string"
+    },
+    "snapshot": {
+      "format": "path",
+      "title": "Snapshot",
+      "type": "string"
+    },
+    "snapshot_sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Snapshot Sha256",
+      "type": "string"
+    },
+    "model": {
+      "default": "unpinned",
+      "minLength": 1,
+      "pattern": "^[^\\s\\x00-\\x1f][^\\x00-\\x1f]*$",
+      "title": "Model",
+      "type": "string"
+    }
+  },
+  "required": [
+    "harness",
+    "snapshot",
+    "snapshot_sha256"
+  ],
+  "title": "Combo",
+  "type": "object"
+}

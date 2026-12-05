@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -18,28 +19,37 @@ from typing import Any, Protocol
 
 import yaml
 
-from practice2bench.run.config import (
+from practice2bench.harness.base import (
+    CapabilityUnavailable,
+    DocumentHarness,
+    Harness,
+    Invocation,
+    check_version,
+    provider_for,
+)
+from practice2bench.harness.combo import Combo, TrialIdentity
+from practice2bench.harness.legacy import original_adapter
+from practice2bench.harness.registry import get_harness
+from practice2bench.harness.snapshot import (
     canonical,
-    codex_version,
     digest,
     json_file,
-    load_manifest,
     plain_files,
     safe_file,
 )
+from practice2bench.harness.vendors import UNPINNED, model_vendor
 from practice2bench.taskpack.deliverables import DEFAULT_DOCUMENT, read_deliverables
 from practice2bench.taskpack.pack import validate_pack
 from practice2bench.taskpack.storage import bundled_path
 from practice2bench.taskpack.storage import digest as file_digest
 from practice2bench.taskpack.trust import require_trusted_checks
 from practice2bench.verify.judge import (
-    CodexJudge,
-    FakeJudge,
+    HarnessJudge,
     Judge,
-    JudgeInput,
     regular_files,
+    select_judge,
 )
-from practice2bench.verify.service import planned_judging, verify_task
+from practice2bench.verify.service import finalize_verdict, planned_judging, verify_task
 
 
 def timestamp() -> str:
@@ -52,14 +62,20 @@ class AgentRunner(Protocol):
     ) -> str | dict[str, str]: ...
 
 
-class CodexRunner:
-    def __init__(self, deliverables: list[str] | None = None) -> None:
+class DocumentRunner:
+    def __init__(
+        self, deliverables: list[str] | None = None, *, harness: Harness
+    ) -> None:
+        candidate = harness
+        if not isinstance(candidate, DocumentHarness):
+            raise CapabilityUnavailable(f"{candidate.name} cannot run document tasks")
+        self.harness = candidate
+        self.last_invocation: Invocation | None = None
         self.deliverables = deliverables or [DEFAULT_DOCUMENT]
 
     def deliver(
         self, prompt: bytes, work: Path, runtime: dict[str, Any], timeout: float
     ) -> str | dict[str, str]:
-        from practice2bench.codex_process import invoke_document
 
         legacy_document = self.deliverables == [DEFAULT_DOCUMENT]
         fields = ["document"] if legacy_document else self.deliverables
@@ -69,7 +85,10 @@ class CodexRunner:
             "required": fields,
             "additionalProperties": False,
         }
-        raw = invoke_document(prompt, schema, work, timeout, runtime=runtime)
+        self.last_invocation = self.harness.run(
+            prompt, schema, work, timeout, runtime=runtime
+        )
+        raw = self.last_invocation.text
         try:
             result = json.loads(raw, object_pairs_hook=_unique_fields)
             if (
@@ -81,6 +100,14 @@ class CodexRunner:
         except ValueError as exc:
             raise ValueError("invalid_agent_response") from exc
         return str(result["document"]) if legacy_document else result
+
+
+# Retain the pre-adapter Python name for callers of the document runner.
+class CodexRunner(DocumentRunner):
+    """Original explicitly named v0.1 Python entry point."""
+
+    def __init__(self, deliverables: list[str] | None = None) -> None:
+        super().__init__(deliverables, harness=original_adapter)
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -119,6 +146,9 @@ class Inputs:
     configuration: dict[str, str]
     manifest: dict[str, Any]
     task: dict[str, Any]
+    combo: Combo
+    runtime: dict[str, Any]
+    adapter: Harness
     deliverables: list[str] = field(default_factory=lambda: [DEFAULT_DOCUMENT])
 
     def prompt(self) -> bytes:
@@ -151,14 +181,21 @@ class Inputs:
 
         return {
             "role": "SUT",
-            "agent": "codex",
-            "provider": self.manifest["runtime"].get("model_provider", "openai"),
-            "runtime": self.manifest["runtime"],
+            "agent": self.combo.harness,
+            "harness": self.combo.harness,
+            "harness_version": self.manifest["agent_version"],
+            "requested_model": self.combo.model,
+            "model_vendor": model_vendor(self.combo.model),
+            "combo_sha256": self.combo.id,
+            "snapshot_sha256": self.combo.snapshot_sha256,
+            "provider": provider_for(self.adapter, self.runtime),
+            "runtime": self.runtime,
             "config_sha256": self.manifest["config_sha256"],
             "effective_config_sha256": digest(
                 canonical(
                     {
-                        "runtime": self.manifest["runtime"],
+                        "harness": self.combo.harness,
+                        "runtime": self.runtime,
                         "agent_version": self.manifest["agent_version"],
                         "contract": self.manifest["runner_contract"],
                         "instructions": list(self.configuration.items()),
@@ -169,7 +206,7 @@ class Inputs:
                 {"scope": item["scope"], "path": item["path"]}
                 for item in self.manifest["files"]
                 if item["scope"] + "/" + item["path"] not in self.configuration
-                and item["path"] not in {"config.toml", ".codex/config.toml"}
+                and item["path"] not in getattr(self.adapter, "projected_files", set)()
             ],
             "task_files": inventory(
                 {
@@ -191,14 +228,17 @@ class Inputs:
                 else {}
             ),
             "deliverables": self.deliverables,
-            "tool_policy": "document response only; read-only sandbox, external tools disabled",
+            "tool_policy": "document response only, external tools disabled",
         }
 
 
-def load_inputs(task: Path, config: Path) -> Inputs:
-    manifest = load_manifest(config)
-    if manifest["runtime"].get("model_provider", "openai") != "openai":
-        raise ValueError("M1 supports the OpenAI provider for live Codex runs")
+def load_inputs(task: Path, config: Path | Combo) -> Inputs:
+    combo = config if isinstance(config, Combo) else Combo.from_snapshot(config)
+    manifest = combo.manifest()
+    adapter = get_harness(combo.harness)
+    runtime = dict(manifest["runtime"])
+    if combo.model != UNPINNED:
+        runtime["model"] = combo.model
     task = task.resolve()
     instruction = safe_file(task, "instruction.md").read_text("utf-8-sig")
     root = safe_file(task, "environment/materials")
@@ -207,26 +247,20 @@ def load_inputs(task: Path, config: Path) -> Inputs:
         for p in plain_files(root)
     }
     settings = {}
-    override_scopes = {
-        item["scope"]
-        for item in manifest["files"]
-        if item["path"] == "AGENTS.override.md"
-    }
-    for item in manifest["files"]:
+    for item in adapter.instruction_files(manifest):
         name = item["path"]
-        if name == "AGENTS.md" and item["scope"] in override_scopes:
-            continue
-        if name not in {"AGENTS.md", "AGENTS.override.md"} and not name.endswith(
-            "/SKILL.md"
-        ):
-            continue
+        if item not in manifest["files"]:
+            raise ValueError("Instruction outside the snapshot")
         if item["reference_only"]:
             raise ValueError(
                 f"Cannot send a credential-bearing instruction file: {name}"
             )
+        data = safe_file(combo.snapshot, "objects/" + item["sha256"]).read_bytes()
+        if digest(data) != item["sha256"]:
+            raise ValueError("Instruction changed since the snapshot")
         settings[item["scope"] + "/" + name] = (
-            config / "objects" / item["sha256"]
-        ).read_text("utf-8-sig")
+            data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+        )
     metadata = yaml.safe_load(safe_file(task, "p2b/task.yaml").read_text("utf-8"))
     conversation = json.loads(safe_file(task, "p2b/context.json").read_text("utf-8"))
     return Inputs(
@@ -236,6 +270,9 @@ def load_inputs(task: Path, config: Path) -> Inputs:
         settings,
         manifest,
         metadata,
+        combo,
+        runtime,
+        adapter,
         read_deliverables(task),
     )
 
@@ -247,21 +284,6 @@ def failed(outcome: str, reason: str) -> dict[str, Any]:
         "criteria": [],
         "critical_failures": [],
     }
-
-
-class _TimedJudge:
-    def __init__(self, judge: CodexJudge, deadline: float) -> None:
-        self.judge = judge
-        self.deadline = deadline
-        self.name = judge.name
-        self.service = judge.service
-
-    def assess(self, evidence: JudgeInput) -> str:
-        remaining = self.deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError("run budget exhausted")
-        self.judge.timeout = min(self.judge.timeout, remaining)
-        return self.judge.assess(evidence)
 
 
 def _freeze_task(source: Path, frozen: Path) -> None:
@@ -295,6 +317,15 @@ def _freeze_task(source: Path, frozen: Path) -> None:
         )
 
 
+@dataclass
+class Trial:
+    folder: Path
+    inputs: Inputs
+    meta: dict[str, Any]
+    start_clock: float
+    verdict: dict[str, Any]
+
+
 def run_batch(
     task: Path,
     config: Path,
@@ -306,9 +337,45 @@ def run_batch(
     agent: AgentRunner | None = None,
     judge: Judge | None = None,
     plan_only: bool = False,
+    trust_checks: bool = False,
     fake_judge: bool = False,
+) -> dict[str, Any]:
+    """Compatibility entry point for a single snapshot."""
+    if not plan_only:
+        require_trusted_checks(task, trust_checks)
+    return run_combos(
+        task,
+        [Combo.from_snapshot(config)],
+        out,
+        count,
+        timeout,
+        budget,
+        agent=agent,
+        judge=judge,
+        plan_only=plan_only,
+        trust_checks=trust_checks,
+        judge_spec="fake" if fake_judge else None,
+    )
+
+
+def run_combos(
+    task: Path,
+    combos: list[Combo],
+    out: Path,
+    count: int,
+    timeout: float,
+    budget: float,
+    *,
+    interleave: bool = False,
+    judge_spec: str | None = None,
+    judge_snapshot: Path | None = None,
+    agent: AgentRunner | None = None,
+    judge: Judge | None = None,
+    plan_only: bool = False,
     trust_checks: bool = False,
 ) -> dict[str, Any]:
+    if not combos or len({c.id for c in combos}) != len(combos):
+        raise ValueError("Specify distinct combinations")
     if count <= 0 or not (0 < timeout < float("inf") and 0 < budget < float("inf")):
         raise ValueError(
             "Run count, timeout and batch budget must be positive and finite"
@@ -328,144 +395,215 @@ def run_batch(
             _freeze_task(task, frozen)
             require_trusted_checks(frozen, trust_checks)
             task = frozen
-        return _run_prepared(
-            task,
-            config,
-            out,
-            count,
-            timeout,
-            budget,
-            deadline,
-            agent,
-            judge,
-            plan_only,
-            fake_judge,
-        )
-
-
-def _run_prepared(
-    task: Path,
-    config: Path,
-    out: Path,
-    count: int,
-    timeout: float,
-    budget: float,
-    deadline: float,
-    agent: AgentRunner | None,
-    judge: Judge | None,
-    plan_only: bool,
-    fake_judge: bool,
-) -> dict[str, Any]:
-    inputs = load_inputs(task, config)
-    validated = validate_pack(task, persist=False)
-    if not validated["scoring_eligible"]:
-        raise ValueError(
-            "This task is not eligible for scoring. Attest and validate first."
-        )
-    plan = inputs.plan()
-    grader: Judge = judge or (FakeJudge.for_task(task) if fake_judge else CodexJudge())
-    plan["grading"] = planned_judging(task, grader)
-    if plan_only:
-        return plan
-    if agent is None and codex_version() != inputs.manifest["agent_version"]:
-        raise ValueError(
-            "Codex version changed since the snapshot; take a fresh snapshot before running"
-        )
-    out.mkdir(parents=True, exist_ok=True)
-    agent = agent or CodexRunner(inputs.deliverables)
-    decisions = []
-    for _ in range(count):
-        run_id = uuid.uuid4().hex
-        started = timestamp()
-        start_clock = time.monotonic()
-        with (
-            tempfile.TemporaryDirectory(dir=out) as staging,
-            tempfile.TemporaryDirectory(prefix="p2b-run-") as private,
-        ):
-            row, temporary = Path(staging) / "record", Path(private)
-            artifacts = row / "artifacts"
-            row.mkdir(parents=True)
-            work = temporary / "work"
-            work.mkdir()
-            (work / "instruction.md").write_text(inputs.instruction, encoding="utf-8")
-            for name, content in inputs.materials.items():
-                target = safe_file(work, "materials/" + name)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8")
-            canary = temporary / "boundary-canary"
-            nonce = secrets.token_bytes(32)
-            canary.write_bytes(nonce)
-            verdict: dict[str, Any]
-            remaining = min(timeout, deadline - time.monotonic())
-            try:
-                if remaining <= 0:
-                    raise TimeoutError
-                delivery = agent.deliver(
-                    inputs.prompt(), work, inputs.manifest["runtime"], remaining
-                )
-                _save_delivery(artifacts, inputs.deliverables, delivery)
-                verdict = {}
-            except (TimeoutError, subprocess.TimeoutExpired):
-                verdict = failed("timeout", "runner_timeout_or_budget")
-            except (OSError, ValueError, RuntimeError) as exc:
-                verdict = failed("infra_error", getattr(exc, "kind", None) or str(exc))
-            artifacts.mkdir(exist_ok=True)
-            boundary_ok = (
-                canary.is_file()
-                and not canary.is_symlink()
-                and canary.read_bytes() == nonce
+        validated = validate_pack(task, persist=False)
+        if not validated["scoring_eligible"]:
+            raise ValueError(
+                "This task is not eligible for scoring. Attest and validate first."
             )
-            if not boundary_ok:
-                verdict = failed("infra_error", "boundary_violation")
-            if not verdict and time.monotonic() >= deadline:
-                verdict = failed("timeout", "batch_budget")
-            if not verdict:
-                selected = (
-                    _TimedJudge(grader, deadline)
-                    if isinstance(grader, CodexJudge)
-                    else grader
-                )
-                try:
-                    # run_batch approved this exact frozen copy before invoking the Agent.
-                    verdict = verify_task(
-                        task, artifacts, selected, deadline=deadline, trust_checks=True
-                    )
-                except TimeoutError:
-                    verdict = failed("timeout", "batch_budget")
-                except (OSError, ValueError, RuntimeError) as exc:
-                    verdict = failed("infra_error", str(exc))
-            meta = {
-                "run_id": run_id,
-                "task_id": inputs.task["id"],
-                "task_version": inputs.task["version"],
-                "family": inputs.task["family"],
-                "rubric_revision": validated["revision_sha256"],
-                "agent": "codex",
-                "agent_version": inputs.manifest["agent_version"],
-                "config_sha256": inputs.manifest["config_sha256"],
-                "effective_config_sha256": plan["effective_config_sha256"],
-                "model": inputs.manifest["runtime"].get(
-                    "model", "provider default (unlocked)"
-                ),
-                "started_at": started,
-                "ended_at": timestamp(),
-                "elapsed_seconds": round(time.monotonic() - start_clock, 3),
-                "timeout_seconds": timeout,
-                "budget_seconds": budget,
-                "data_flow_plan": plan,
-                "canary_intact": boundary_ok,
-            }
-            json_file(row / "meta.json", meta)
-            json_file(row / "verdict.json", verdict)
-            row.rename(out / run_id)
-        decisions.append(
-            {
-                "run_id": run_id,
-                "outcome": verdict["outcome"],
-                "reason": verdict.get("reason"),
-                "canary_intact": boundary_ok,
-            }
+        cases = [load_inputs(task, c) for c in combos]
+        subjects = tuple(c.model for c in combos)
+        versions = {c.adapter.name: c.manifest["agent_version"] for c in cases}
+        grader = judge or select_judge(
+            task, judge_spec, subjects, snapshot=judge_snapshot, versions=versions
         )
-        if not boundary_ok or time.monotonic() >= deadline:
-            break
-    return {"requested_runs": count, "runs": decisions}
+        if isinstance(grader, HarnessJudge):
+            grader.subjects = subjects
+        plans = []
+        for case in cases:
+            plan = case.plan()
+            plan["grading"] = planned_judging(task, grader)
+            plans.append(plan)
+        phase = "aa" if len(combos) == 1 else "ab"
+        total = count * len(combos)
+        if plan_only:
+            if len(combos) == 1:
+                return plans[0]
+            return {
+                "combos": plans,
+                "phase": phase,
+                "interleave": interleave,
+                "requested_runs": total,
+                "order": [
+                    combos[index].id
+                    for index, _ in schedule(len(combos), count, interleave)
+                ],
+            }
+        if isinstance(grader, HarnessJudge) and plans[0]["grading"]["requests"]:
+            grader.preflight()
+        if agent is None:
+            for case in cases:
+                check_version(case.adapter, case.manifest["agent_version"])
+                if not isinstance(case.adapter, DocumentHarness):
+                    raise CapabilityUnavailable(
+                        f"{case.adapter.name} cannot run document tasks"
+                    )
+        out.mkdir(parents=True, exist_ok=True)
+        batch_id = uuid.uuid4().hex
+        rows = []
+        pending = []
+        # Delay external judging until the actual model identities from every
+        # SUT in this batch are known. Local replay has no external recipients.
+        with tempfile.TemporaryDirectory(dir=out) as temp:
+            for sequence, (index, repeat) in enumerate(
+                schedule(len(cases), count, interleave), 1
+            ):
+                case = cases[index]
+                runner = agent or DocumentRunner(
+                    case.deliverables, harness=case.adapter
+                )
+                trial = _execute(case, runner, Path(temp), timeout, deadline)
+                trial.meta.update(
+                    batch_id=batch_id,
+                    sequence=sequence,
+                    trial=repeat,
+                    phase=phase,
+                    interleave=interleave,
+                    timeout_seconds=timeout,
+                    budget_seconds=budget,
+                    rubric_revision=validated["revision_sha256"],
+                    data_flow_plan=plans[index],
+                    effective_config_sha256=plans[index]["effective_config_sha256"],
+                )
+                if isinstance(grader, HarnessJudge):
+                    actual = trial.meta["actual_model"]
+                    if (
+                        case.combo.model != UNPINNED
+                        and actual
+                        and actual not in grader.subjects
+                    ):
+                        grader.subjects += (actual,)
+                    pending.append(trial)
+                else:
+                    _grade(task, trial, grader, deadline)
+                    rows.append(_publish(trial, out))
+                if not trial.meta["canary_intact"] or time.monotonic() >= deadline:
+                    break
+            for trial in pending:
+                _grade(task, trial, grader, deadline)
+            blocked = getattr(grader, "blocked_reason", None)
+            for trial in pending:
+                if blocked:
+                    finalize_verdict(trial.verdict, blocked)
+                rows.append(_publish(trial, out))
+        return {"batch_id": batch_id, "requested_runs": total, "runs": rows}
+
+
+def schedule(size: int, count: int, interleave: bool) -> Iterator[tuple[int, int]]:
+    if interleave:
+        for repeat in range(1, count + 1):
+            for index in range(size):
+                yield index, repeat
+    else:
+        for index in range(size):
+            for repeat in range(1, count + 1):
+                yield index, repeat
+
+
+def _execute(
+    case: Inputs, runner: AgentRunner, staging: Path, timeout: float, deadline: float
+) -> Trial:
+    run_id = uuid.uuid4().hex
+    started = timestamp()
+    start_clock = time.monotonic()
+    folder = staging / run_id
+    artifacts = folder / "artifacts"
+    folder.mkdir()
+    verdict: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="p2b-run-") as private:
+        temp = Path(private)
+        work = temp / "work"
+        work.mkdir()
+        (work / "instruction.md").write_text(case.instruction, encoding="utf-8")
+        for name, content in case.materials.items():
+            path = safe_file(work, "materials/" + name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        canary = temp / "boundary-canary"
+        nonce = secrets.token_bytes(32)
+        canary.write_bytes(nonce)
+        remaining = min(timeout, deadline - time.monotonic())
+        try:
+            if remaining <= 0:
+                raise TimeoutError
+            data = runner.deliver(case.prompt(), work, case.runtime, remaining)
+            _save_delivery(artifacts, case.deliverables, data)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            verdict = failed("timeout", "runner_timeout_or_budget")
+        except (OSError, ValueError, RuntimeError) as exc:
+            verdict = failed("infra_error", getattr(exc, "kind", None) or str(exc))
+        artifacts.mkdir(exist_ok=True)
+        intact = (
+            canary.is_file()
+            and not canary.is_symlink()
+            and canary.read_bytes() == nonce
+        )
+        if not intact:
+            verdict = failed("infra_error", "boundary_violation")
+    invocation = getattr(runner, "last_invocation", None)
+    actual = invocation.actual_model if invocation else None
+    vendor = model_vendor(actual or case.combo.model)
+    meta = {
+        "run_id": run_id,
+        "task_id": case.task["id"],
+        "task_version": case.task["version"],
+        "family": case.task["family"],
+        "agent": case.adapter.name,
+        "agent_version": case.manifest["agent_version"],
+        "harness": case.adapter.name,
+        "harness_version": case.manifest["agent_version"],
+        "snapshot_manifest": case.manifest,
+        "snapshot_sha256": case.combo.snapshot_sha256,
+        "config_sha256": case.combo.snapshot_sha256,
+        "combo_sha256": case.combo.id,
+        "model": case.runtime.get("model", UNPINNED),
+        "requested_model": case.combo.model,
+        "actual_model": actual,
+        "model_vendor": vendor,
+        "actual_vendor": model_vendor(actual),
+        "requested_vendor": model_vendor(case.combo.model),
+        "usage": invocation.usage if invocation else None,
+        "started_at": started,
+        "sut_ended_at": timestamp(),
+        "canary_intact": intact,
+    }
+    return Trial(folder, case, meta, start_clock, verdict)
+
+
+def _grade(task: Path, trial: Trial, grader: Judge, deadline: float) -> None:
+    if trial.verdict:
+        return
+    try:
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+        trial.verdict = verify_task(
+            task,
+            trial.folder / "artifacts",
+            grader,
+            trust_checks=True,
+            record_preflight_fault=True,
+            deadline=deadline,
+        )
+    except TimeoutError:
+        trial.verdict = failed("timeout", "batch_budget")
+    except (OSError, ValueError, RuntimeError) as exc:
+        trial.verdict = failed("infra_error", str(exc))
+
+
+def _publish(trial: Trial, out: Path) -> dict[str, Any]:
+    meta = trial.meta
+    meta.update(
+        ended_at=timestamp(),
+        elapsed_seconds=round(time.monotonic() - trial.start_clock, 3),
+    )
+    TrialIdentity.model_validate(meta)
+    json_file(trial.folder / "meta.json", meta)
+    json_file(trial.folder / "verdict.json", trial.verdict)
+    trial.folder.rename(out / meta["run_id"])
+    return {
+        "run_id": meta["run_id"],
+        "combo_sha256": meta["combo_sha256"],
+        "sequence": meta["sequence"],
+        "outcome": trial.verdict["outcome"],
+        "reason": trial.verdict.get("reason"),
+        "canary_intact": meta["canary_intact"],
+    }

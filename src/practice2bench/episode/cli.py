@@ -8,7 +8,10 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .adapters.codex import import_codex
+from practice2bench.harness.base import CapabilityUnavailable, TraceImporter
+from practice2bench.harness.cli import harness_name, selection
+from practice2bench.harness.registry import get_harness
+
 from .models import Episode
 
 
@@ -24,7 +27,10 @@ def import_session(args: argparse.Namespace) -> dict[str, Any]:
     source, out = Path(args.session_file), Path(args.out)
     if source.resolve() == out.resolve():
         raise ValueError("output must differ from the session file")
-    episode = import_codex(source)
+    harness = get_harness(harness_name(args))
+    if not isinstance(harness, TraceImporter):
+        raise CapabilityUnavailable(f"{harness.name} cannot import traces")
+    episode = harness.import_trace(source)
     out.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=out.parent, delete=False) as stream:
         tmp = Path(stream.name)
@@ -42,10 +48,10 @@ def show(args: argparse.Namespace) -> dict[str, str | int]:
 
 def register(subparsers: argparse._SubParsersAction[Any]) -> None:
     parser = subparsers.add_parser(
-        "import", help="Convert a Codex rollout JSONL to an Episode"
+        "import", help="Convert an explicitly selected trace to an Episode"
     )
     parser.add_argument("session_file", type=Path)
-    parser.add_argument("--agent", choices=["codex"], default="codex")
+    selection(parser)
     parser.add_argument("--out", required=True, type=Path)
     parser.set_defaults(handler=import_session)
     episode = subparsers.add_parser("episode", help="Inspect an imported Episode")

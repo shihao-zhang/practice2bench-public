@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from practice2bench.harness.cli import HarnessRequired
 from practice2bench.taskpack.storage import bundled_path, load_yaml, write_yaml
 
 # These are the only executable example files trusted by this distribution.
@@ -51,6 +52,9 @@ def register(commands: Any) -> None:
         help="grade the recordings locally and skip the live run",
     )
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--harness", help="harness for the live trial")
+    parser.add_argument("--model", help="pinned model for the live trial")
+    parser.add_argument("--judge", help="independent judge as HARNESS:MODEL")
     parser.set_defaults(handler=run)
 
 
@@ -73,10 +77,20 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
     original = load_yaml(source / "p2b/task.yaml")
     if original["id"] != "travel-expense-001" or original["family"] != "travel-expense":
         raise ValueError("The demo replays the published synthetic travel family only")
+    if not args.offline and not args.harness:
+        raise HarnessRequired("A live demo requires an explicit --harness")
     checks = published_checks(source)
+    trace_source = json.loads(bundled_path(ex, "trace/source.json").read_bytes())
     out.mkdir(parents=True)
     ep, sl, pack = out / "episode.json", out / "slice", out / "task"
-    cli("import", ex / "trace/session.jsonl", "--agent", "codex", "--out", ep)
+    cli(
+        "import",
+        ex / "trace/session.jsonl",
+        "--harness",
+        trace_source["harness"],
+        "--out",
+        ep,
+    )
     summary = cli("episode", "show", ep)
     cut = cli(
         "slice",
@@ -143,7 +157,7 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
     if not args.offline:
         with tempfile.TemporaryDirectory(prefix="p2b-profile-") as temp:
             roots = Path(temp)
-            home = roots / "codex"
+            home = roots / "harness"
             home.mkdir()
             (home / "AGENTS.md").write_text(
                 "Follow the supplied policy and document each adjustment.",
@@ -152,9 +166,11 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
             (home / "config.toml").write_text(
                 'model_reasoning_effort = "low"\n', encoding="utf-8"
             )
-            snap = cli(
-                "config",
+            harness = args.harness
+            cli(
                 "snapshot",
+                "--harness",
+                harness,
                 "--project",
                 roots,
                 "--user-root",
@@ -164,11 +180,23 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
                 "--out",
                 out / "config",
             )
+        model = ["--model", args.model] if args.model else []
+        combo = cli(
+            "combo",
+            "create",
+            "--harness",
+            harness,
+            "--snapshot",
+            out / "config",
+            "--out",
+            out / "combo.yaml",
+            *model,
+        )
         command = [
             "run",
             pack,
-            "--config",
-            out / "config",
+            "--combo",
+            out / "combo.yaml",
             "--out",
             out / "runs",
             "--runs",
@@ -178,19 +206,22 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
             "--budget",
             str(240 * args.runs),
         ]
+        if args.judge:
+            command.extend(["--judge", args.judge])
         plan = cli(*command, "--plan")
         (out / "plan.json").write_text(
             json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         live = cli(*command)
         report = cli(
-            "report", out / "runs", "--aa", snap["config_sha256"], "--format", "json"
+            "report", out / "runs", "--aa", combo["combo_sha256"], "--format", "json"
         )
         (out / "report.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         if len(live["runs"]) != args.runs or any(
-            r["outcome"] not in {"pass", "valid_fail"} for r in live["runs"]
+            r["outcome"] not in {"pass", "valid_fail", "undecidable"}
+            for r in live["runs"]
         ):
             raise ValueError(
                 f"Inspect the retained live results: {out / 'report.json'}"

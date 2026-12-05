@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from practice2bench.harness.base import Invocation
+from practice2bench.harness.codex import adapter
 from practice2bench.run.config import snapshot
 from practice2bench.run.service import CodexRunner, run_batch
 from practice2bench.taskpack.deliverables import read_deliverables
@@ -95,7 +97,7 @@ def setup(tmp_path, monkeypatch):
     project.mkdir()
     (project / ".git").mkdir()
     monkeypatch.setattr("practice2bench.run.config.codex_version", lambda: "synthetic")
-    monkeypatch.setattr("practice2bench.run.service.codex_version", lambda: "synthetic")
+    monkeypatch.setattr(adapter, "identify", lambda: "synthetic")
     config = tmp_path / "config"
     snapshot(config, codex_home, project, tmp_path / "user")
     judge = FakeJudge(
@@ -127,9 +129,9 @@ def test_document_names_reach_model_judge_and_run_record(setup, tmp_path, monkey
         assert schema["required"] == NAMES
         assert list(schema["properties"]) == NAMES
         assert not schema["additionalProperties"]
-        return json.dumps(DOCUMENTS, ensure_ascii=False)
+        return Invocation(json.dumps(DOCUMENTS, ensure_ascii=False))
 
-    monkeypatch.setattr("practice2bench.codex_process.invoke_document", model)
+    monkeypatch.setattr(adapter, "run", model)
     result = run_batch(task, config, out, 1, 10, 30, judge=judge)
     record = result["runs"][0]
     assert record["outcome"] == "pass"
@@ -173,8 +175,9 @@ def test_invalid_delivery_publishes_no_partial_files(setup, tmp_path, result):
 
 def test_duplicate_model_response_key_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "practice2bench.codex_process.invoke_document",
-        lambda *args, **kwargs: '{"a":"value","a":"changed"}',
+        adapter,
+        "run",
+        lambda *args, **kwargs: Invocation('{"a":"value","a":"changed"}'),
     )
     with pytest.raises(ValueError, match="invalid_agent_response"):
         CodexRunner(["a"]).deliver(b"request", tmp_path, {}, 1)

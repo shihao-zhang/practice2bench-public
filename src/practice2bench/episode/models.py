@@ -21,7 +21,7 @@ class Record(BaseModel):
 
 
 class Source(Record):
-    agent: Literal["codex"] = "codex"
+    agent: str = Field(default="unknown", pattern=r"^[a-z][a-z0-9-]*$")
     agent_version: str | None = None
     sha256: Digest
 

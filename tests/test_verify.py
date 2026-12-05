@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from practice2bench import codex_process
+from practice2bench.harness.codex import adapter
 from practice2bench.taskpack.pack import init_pack, validate_pack
 from practice2bench.verify.judge import (
     CodexJudge,
@@ -264,7 +265,13 @@ def test_judge_process_receives_only_clean_home_and_explicit_input(
         )
 
     monkeypatch.setattr(codex_process.subprocess, "run", launch)
-    result = verify_task(task, artifacts, CodexJudge())
+    monkeypatch.setattr(adapter, "identify", lambda: "test-1")
+    result = verify_task(
+        task,
+        artifacts,
+        CodexJudge(model="gpt-synthetic", subjects=("claude-synthetic",)),
+    )
+    assert result["criteria"][0]["status"] == "met"
     assert not result["errors"]
 
 

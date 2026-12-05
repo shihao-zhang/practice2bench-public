@@ -25,7 +25,15 @@ def dispatch(args: Sequence[str], *, as_json: bool) -> object:
         "--json", action="store_true", help="emit structured JSON (any position)"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("episode", "slicing", "taskpack", "verify", "run", "report"):
+    for name in (
+        "harness",
+        "episode",
+        "slicing",
+        "taskpack",
+        "verify",
+        "run",
+        "report",
+    ):
         importlib.import_module(f"practice2bench.{name}.cli").register(commands)
     demo.register(commands)
     options = parser.parse_args(args)
@@ -59,7 +67,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     except (ValueError, OSError, yaml.YAMLError) as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        detail = {"error": str(exc)}
+        if kind := getattr(exc, "kind", None):
+            detail["kind"] = str(kind)
+        print(json.dumps(detail, ensure_ascii=False), file=sys.stderr)
         return 2
     return 0
 

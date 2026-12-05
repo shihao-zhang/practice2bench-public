@@ -1,1 +1,1 @@
-"""Bounded headless Codex runs and configuration snapshots."""
+"""Bounded headless runs and harness snapshots."""
