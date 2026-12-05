@@ -1,4 +1,4 @@
-# Configuration regression report
+# Model and harness regression report
 
 An A/B direction requires at least 5 eligible observations per group, 4 eligible A/A observations, and a two-sided Fisher p-value ≤ 0.05. The absolute difference must also exceed the spread between the chronological A/A halves (a descriptive heuristic).
 

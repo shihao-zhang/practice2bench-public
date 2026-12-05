@@ -115,7 +115,7 @@ def test_bad_line_keeps_existing_output(tmp_path):
     out = tmp_path / "episode.json"
     out.write_text("existing", encoding="utf-8")
     with pytest.raises(ValueError, match="line 2"):
-        call("import", str(path), "--out", str(out))
+        call("import", str(path), "--harness", "codex", "--out", str(out))
     assert out.read_text(encoding="utf-8") == "existing"
 
 

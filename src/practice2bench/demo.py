@@ -6,10 +6,11 @@ import json
 import shutil
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
-from practice2bench.harness.registry import legacy_name
+from practice2bench.harness.cli import HarnessRequired
 from practice2bench.taskpack.samples import ORIGINS, read_origins
 from practice2bench.taskpack.storage import bundled_path, load_yaml, write_yaml
 
@@ -45,7 +46,9 @@ def register(commands: Any) -> None:
         help="synthetic example directory in the checkout",
     )
     parser.add_argument(
-        "--out", type=Path, required=True, help="new directory for replay artifacts"
+        "--out",
+        type=Path,
+        help="new replay directory, defaults to a fresh directory under runs/",
     )
     parser.add_argument(
         "--offline",
@@ -69,7 +72,8 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
         return value
 
     start = time.monotonic()
-    out, ex = args.out.resolve(), args.example.resolve()
+    selected = args.out or Path("runs") / ("demo-" + uuid.uuid4().hex)
+    out, ex = selected.resolve(), args.example.resolve()
     if args.runs <= 0 or out.exists():
         raise ValueError("Choose a new replay directory and a positive run count")
     if ex.is_relative_to(out) or out.is_relative_to(ex):
@@ -78,10 +82,20 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
     original = load_yaml(source / "p2b/task.yaml")
     if original["id"] != "travel-expense-001" or original["family"] != "travel-expense":
         raise ValueError("The demo replays the published synthetic travel family only")
+    if not args.offline and not args.harness:
+        raise HarnessRequired("A live demo requires an explicit --harness")
     checks = published_checks(source)
+    trace_source = json.loads(bundled_path(ex, "trace/source.json").read_bytes())
     out.mkdir(parents=True)
     ep, sl, pack = out / "episode.json", out / "slice", out / "task"
-    cli("import", ex / "trace/session.jsonl", "--harness", legacy_name(), "--out", ep)
+    cli(
+        "import",
+        ex / "trace/session.jsonl",
+        "--harness",
+        trace_source["harness"],
+        "--out",
+        ep,
+    )
     summary = cli("episode", "show", ep)
     cut = cli(
         "slice",
@@ -162,7 +176,7 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
             (home / "config.toml").write_text(
                 'model_reasoning_effort = "low"\n', encoding="utf-8"
             )
-            harness = args.harness or legacy_name()
+            harness = args.harness
             cli(
                 "snapshot",
                 "--harness",
@@ -225,6 +239,7 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
     elapsed = round(time.monotonic() - start, 2)
     if args.json:
         return {
+            "output_dir": str(selected),
             "episode": summary,
             "fidelity": cut["fidelity"],
             "criteria": validation["criteria_count"],
@@ -233,6 +248,7 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
             "elapsed_seconds": elapsed,
         }
     lines = [
+        f"Replay files under {selected}",
         f"Episode: {summary['episode_id']} ({summary['events']} events)",
         f"Material fidelity: {cut['fidelity']}",
         f"Frozen criteria: {validation['criteria_count']}",

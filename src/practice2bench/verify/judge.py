@@ -20,7 +20,8 @@ from practice2bench.harness.base import (
     check_version,
     provider_for,
 )
-from practice2bench.harness.registry import get_harness, legacy_name
+from practice2bench.harness.legacy import original_adapter
+from practice2bench.harness.registry import get_harness
 from practice2bench.harness.snapshot import load_manifest
 from practice2bench.harness.vendors import UNPINNED, model_vendor, vendor_gate
 
@@ -274,7 +275,7 @@ class CodexJudge(HarnessJudge):
         model: str = UNPINNED,
         subjects: tuple[str, ...] = (),
     ) -> None:
-        super().__init__(get_harness(legacy_name()), model, subjects, timeout=timeout)
+        super().__init__(original_adapter, model, subjects, timeout=timeout)
 
 
 def select_judge(

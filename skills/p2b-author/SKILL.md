@@ -13,7 +13,7 @@ description: 用 practice2bench 将专家点名的一次失败或成功避错经
 
 B 结束时导出含双方消息的揭开前记录 `TRANSCRIPT`。由 A 保存访谈与草稿，运行 `p2b author audit-transcript TASK TRANSCRIPT`。若发现终稿独有片段，检查记录并重新开展盲访谈。核对后由 A 执行第 6–8 步。会话 B 的原始记录留在私有目录。审计检查已记录的文字，记录覆盖范围与文件隔离需要另行核实。
 
-1. **点名事件。** 请专家还原一次纠错或主动避错的经历。问「这道题我愿意长期留着吗？」「它考的是真正的领域判断，还是一个陷阱？」记录点名时间、判断发生的瞬间和去留理由。运行 `p2b import SESSION --agent codex --out episode.json` 生成 Episode。专家决定是否收录。留意没有失败信号的成功避错事件。
+1. **点名事件。** 请专家还原一次纠错或主动避错的经历。问「这道题我愿意长期留着吗？」「它考的是真正的领域判断，还是一个陷阱？」记录点名时间、判断发生的瞬间和去留理由。运行 `p2b import SESSION --harness HARNESS --out episode.json` 生成 Episode。专家决定是否收录。留意没有失败信号的成功避错事件。
 
 2. **选定测试点。** 用 `p2b episode show episode.json` 辅助浏览，并与专家确定 t₀（判断之前）、t₁（被评判的输出）及 `first_decision` 或 `full_delivery`。首个决策可能是问对问题后停手。完整交付要把先前几轮对话固定下来。把选择交给下一步的 slice 命令。
 

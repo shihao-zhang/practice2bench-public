@@ -251,7 +251,7 @@ def build_report(
     measured = read_runs(roots)
     historical = read_runs(baseline_roots) if baseline_roots else []
     if historical and not (aa or ab):
-        raise ValueError("Choose the baseline configuration with --aa or --ab")
+        raise ValueError("Choose the baseline combination with --aa or --ab")
     historical_ids = {r.id for r in historical}
     if any(r.id in historical_ids for r in measured):
         raise ValueError("A/A baseline and comparison must contain separate runs")
@@ -280,7 +280,7 @@ def build_report(
     selected = set(ab or ()) | ({aa} if aa else set())
     if selected - configs:
         raise ValueError(
-            "Unknown configuration: " + ", ".join(sorted(selected - configs))
+            "Unknown combination: " + ", ".join(sorted(selected - configs))
         )
     if ab and (len(ab) < 2 or len(set(ab)) != len(ab)):
         raise ValueError("A/B needs at least two distinct combinations")
@@ -296,12 +296,12 @@ def build_report(
             cfg: [r for r in runs if r.config == cfg]
             for cfg in sorted({r.config for r in runs})
         }
-        # Counts from different rubric versions are not pooled for any configuration.
+        # Counts from different rubric versions are not pooled for any combination.
         for pool in pools.values():
             _comparable(pool)
             if len({r.effective_config for r in pool if r.effective_config}) > 1:
                 raise ValueError(
-                    "One configuration snapshot produced different effective settings"
+                    "One combination produced different effective settings"
                 )
         baseline = aa or (ab[0] if ab else None)
         reference_runs = (
@@ -365,13 +365,15 @@ def build_report(
                 pools.get(pair[0], []), pools.get(pair[1], [])
             )
             comparisons.append(comparison)
+        counts_by_combo = {cfg: _counts(pool) for cfg, pool in pools.items()}
         tasks.append(
             {
                 "id": task_id,
                 "suspect_task": suspect,
                 "review": issue,
                 "boundary_coverage": coverage_records(runs),
-                "configurations": {cfg: _counts(pool) for cfg, pool in pools.items()},
+                "combinations": counts_by_combo,
+                "configurations": counts_by_combo,
                 "aa": ref,
                 "ab": comparisons[0] if len(comparisons) == 1 else None,
                 "comparisons": comparisons,

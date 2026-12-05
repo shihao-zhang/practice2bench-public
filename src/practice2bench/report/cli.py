@@ -49,7 +49,7 @@ def _record_line(name: str, counts: dict[str, int]) -> str:
 
 def render(result: dict[str, Any], fmt: str) -> str:
     sections: list[tuple[str, str]] = [
-        ("h1", "Configuration regression report"),
+        ("h1", "Model and harness regression report"),
         ("p", result["heuristic"]),
     ]
     labels = {
@@ -62,7 +62,7 @@ def render(result: dict[str, Any], fmt: str) -> str:
     for task in result["tasks"]:
         sections.append(("h2", task["id"]))
         sections.extend(diagnostic_lines(task))
-        for cfg, counts in task["configurations"].items():
+        for cfg, counts in task["combinations"].items():
             sections.append(("item", _record_line(cfg, counts)))
         if aa := task["aa"]:
             early, late = aa["early"], aa["late"]
@@ -92,7 +92,7 @@ def render(result: dict[str, Any], fmt: str) -> str:
             if ab.get("p_value") is not None:
                 sections.append(("p", f"Two-sided Fisher p = {ab['p_value']:.6g}."))
             reasons = {
-                "same_effective_configuration": "有效配置相同，差异不足以归因。",
+                "same_effective_configuration": "有效设置相同，差异不足以归因。",
                 "insufficient_samples": "样本不足。A/B 各需 5 次有效运行，A/A 至少 4 次。",
                 "not_significant": "检验不显著。",
                 "suspect_task": "该题待专家复核，已移出比较。",
@@ -164,7 +164,7 @@ def render(result: dict[str, Any], fmt: str) -> str:
             [
                 "<!doctype html>",
                 '<html lang="en"><head><meta charset="utf-8">',
-                "<title>Configuration regression report</title></head><body><main>",
+                "<title>Model and harness regression report</title></head><body><main>",
             ]
         )
     in_list = False

@@ -9,4 +9,6 @@ COPY src/ src/
 RUN pip install --no-cache-dir .
 COPY examples/travel-expense/ examples/travel-expense/
 COPY scripts/acceptance/native.py .
+COPY scripts/acceptance/three_models.json scripts/acceptance/three_vendors.py ./
+COPY skills/p2b-author/SKILL.md ./skills/p2b-author/SKILL.md
 ENTRYPOINT ["python", "-u", "native.py"]

@@ -2,6 +2,6 @@
 
 import sys
 
-from practice2bench.harness.registry import legacy_module
+from practice2bench.harness.legacy import legacy_module
 
 sys.modules[__name__] = legacy_module("process")

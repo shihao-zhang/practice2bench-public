@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from .combo import Combo
-from .registry import get_harness, inventory, legacy_name
+from .legacy import original_adapter
+from .registry import get_harness, inventory
 from .snapshot import load_manifest
 
 
@@ -16,10 +17,17 @@ def deprecated(old: str, replacement: str) -> None:
     print(f"Deprecated {old}. Use {replacement}.", file=sys.stderr)
 
 
+class HarnessRequired(ValueError):
+    kind = "harness_required"
+
+
 def harness_name(args: argparse.Namespace) -> str:
     if args.agent:
         deprecated("--agent", "--harness")
-    return str(args.harness or args.agent or legacy_name())
+        return str(args.agent)
+    if not args.harness:
+        raise HarnessRequired("Select a harness with --harness")
+    return str(args.harness)
 
 
 def selection(parser: argparse.ArgumentParser) -> None:
@@ -32,7 +40,11 @@ def _snapshot(args: argparse.Namespace) -> dict[str, Any]:
     if args.legacy:
         deprecated("config " + args.operation, args.operation)
     if args.operation == "snapshot":
-        harness = get_harness(harness_name(args))
+        harness = (
+            original_adapter
+            if args.legacy and not (args.harness or args.agent)
+            else get_harness(harness_name(args))
+        )
         return harness.snapshot(
             args.out, args.home or harness.default_home(), args.project, args.user_root
         )

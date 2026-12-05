@@ -1,1 +1,1 @@
-"""Per-task reports for repeated and paired configurations."""
+"""Per-task reports for repeated and paired combinations."""

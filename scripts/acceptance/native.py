@@ -14,12 +14,12 @@ root = Path("examples/travel-expense")
 server = "http://127.0.0.1:8080"
 
 
-def check_server():
+def check_server(endpoint=server):
     assert {name for _, name in socket.if_nameindex()} == {"lo"}
     deadline = time.monotonic() + 120
     while True:
         try:
-            with urllib.request.urlopen(server + "/health", timeout=2) as response:
+            with urllib.request.urlopen(endpoint + "/health", timeout=2) as response:
                 if response.status == 200:
                     return
         except OSError:
@@ -28,10 +28,10 @@ def check_server():
             time.sleep(1)
 
 
-def cli(*args):
+def cli(*args, timeout=1050):
     command = ["p2b", *map(str, args), "--json"]
     proc = subprocess.run(
-        command, capture_output=True, encoding="utf-8", timeout=1050, check=False
+        command, capture_output=True, encoding="utf-8", timeout=timeout, check=False
     )
     if proc.returncode:
         raise RuntimeError(
@@ -40,20 +40,19 @@ def cli(*args):
     return json.loads(proc.stdout)
 
 
-def create_profile(harness, temp):
+def create_profile(harness, temp, *, endpoint=server, model="qwen3-8b"):
     home = temp / "home"
     home.mkdir()
-    model = "qwen3-8b"
     if harness == "claude-code":
         filename = "settings.json"
-        content = {"env": {"ANTHROPIC_BASE_URL": server}, "model": model}
+        content = {"env": {"ANTHROPIC_BASE_URL": endpoint}, "model": model}
     else:
         filename = "opencode.json"
         content = {
             "providers": {
                 "local": {
                     "package": "@opencode/ai/providers/openai-compatible",
-                    "settings": {"baseURL": server + "/v1"},
+                    "settings": {"baseURL": endpoint + "/v1"},
                     "models": {model: {"name": model}},
                 }
             },

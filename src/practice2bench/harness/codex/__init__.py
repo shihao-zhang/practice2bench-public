@@ -14,7 +14,6 @@ from .trace import import_codex
 class Codex:
     name = "codex"
     default_provider = "openai"
-    legacy_default = True
     import_trace = staticmethod(import_codex)
     snapshot = staticmethod(config.snapshot)
 

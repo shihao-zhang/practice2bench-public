@@ -28,7 +28,8 @@ from practice2bench.harness.base import (
     provider_for,
 )
 from practice2bench.harness.combo import Combo, TrialIdentity
-from practice2bench.harness.registry import get_harness, legacy_name
+from practice2bench.harness.legacy import original_adapter
+from practice2bench.harness.registry import get_harness
 from practice2bench.harness.snapshot import (
     canonical,
     digest,
@@ -65,9 +66,9 @@ class AgentRunner(Protocol):
 
 class DocumentRunner:
     def __init__(
-        self, deliverables: list[str] | None = None, *, harness: Harness | None = None
+        self, deliverables: list[str] | None = None, *, harness: Harness
     ) -> None:
-        candidate = harness or get_harness(legacy_name())
+        candidate = harness
         if not isinstance(candidate, DocumentHarness):
             raise CapabilityUnavailable(f"{candidate.name} cannot run document tasks")
         self.harness = candidate
@@ -104,7 +105,11 @@ class DocumentRunner:
 
 
 # Retain the pre-adapter Python name for callers of the document runner.
-CodexRunner = DocumentRunner
+class CodexRunner(DocumentRunner):
+    """Original explicitly named v0.1 Python entry point."""
+
+    def __init__(self, deliverables: list[str] | None = None) -> None:
+        super().__init__(deliverables, harness=original_adapter)
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

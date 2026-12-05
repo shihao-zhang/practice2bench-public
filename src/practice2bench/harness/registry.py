@@ -6,7 +6,6 @@ import importlib
 import pkgutil
 from dataclasses import asdict
 from functools import cache
-from types import ModuleType
 from typing import Any
 
 from .base import CapabilityUnavailable, DocumentHarness, Harness, TraceImporter
@@ -27,23 +26,10 @@ def adapters() -> dict[str, Harness]:
     return result
 
 
-def legacy_name() -> str:
-    for adapter in adapters().values():
-        if getattr(adapter, "legacy_default", False):
-            return adapter.name
-    raise CapabilityUnavailable("No legacy harness is registered")
-
-
 def get_harness(name: str) -> Harness:
     if name not in adapters():
         raise CapabilityUnavailable(f"Unknown harness {name}")
     return adapters()[name]
-
-
-def legacy_module(component: str) -> ModuleType:
-    """Forward historical module imports to the original adapter."""
-    owner = type(get_harness(legacy_name())).__module__
-    return importlib.import_module(f"{owner}.{component}")
 
 
 def inventory() -> dict[str, Any]:

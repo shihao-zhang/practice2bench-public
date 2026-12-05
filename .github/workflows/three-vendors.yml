@@ -1,0 +1,41 @@
+name: Three-vendor release trial
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: three-vendor-trial-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the release candidate with its locked dependencies
+        run: |
+          uv sync --locked --python 3.11
+          uv run --locked p2b demo --offline --out runs/README
+          git diff --exit-code
+      - name: Install the native clients and practice2bench in a fresh image
+        run: docker build -t trial-clients -f scripts/acceptance/Dockerfile .
+      - name: Verify official weights and start isolated CPU servers
+        run: python scripts/acceptance/three_servers.py "$RUNNER_TEMP/models"
+      - name: Run the public CLI with loopback-only network access
+        run: |
+          mkdir -p "$RUNNER_TEMP/receipts"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --network container:inference-A --cap-drop ALL --security-opt no-new-privileges \
+            --mount type=bind,src="$RUNNER_TEMP/receipts",dst=/receipts \
+            --entrypoint python trial-clients -u three_vendors.py /receipts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-trial
+          path: ${{ runner.temp }}/receipts
+      - if: always()
+        run: |
+          for role in A B judge; do docker logs --tail 25 "inference-$role" || true; done
+          docker rm -f inference-judge inference-B inference-A || true

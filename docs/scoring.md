@@ -10,7 +10,7 @@ p2b report tests/fixtures/runs --ab cfgA cfgB --format html
 
 ## Interpret the counts
 
-For each task and configuration, the ability denominator is `pass + valid_fail`. A row with 1 pass, 1 timeout and 2 infrastructure errors therefore reports 1/1 eligible and 4 total runs. Timeout, infrastructure error and undecidable counts remain visible. The report lists critical failures separately by run and criterion. It computes no compensating weighted score. A report compares matching task versions, frozen rubric revisions and criterion versions.
+For each task and combination, the ability denominator is `pass + valid_fail`. A row with 1 pass, 1 timeout and 2 infrastructure errors therefore reports 1/1 eligible and 4 total runs. Timeout, infrastructure error and undecidable counts remain visible. The report lists critical failures separately by run and criterion. It computes no compensating weighted score. A report compares matching task versions, frozen rubric revisions and criterion versions.
 
 
 ## Inspect shared failures before interpreting a score
@@ -29,10 +29,10 @@ The task ledger saves the note, time and revision digest. A local index under `~
 
 ## A/A before A/B
 
-Before changing a configuration, write down the tasks and criteria you expect to move. Run the original configuration several times and save those records separately. Then alternate the old and new configurations on the same tasks, holding the model, tools and budget fixed unless one of them is the intended change. Supply the configuration digests from `meta.json`.
+Before changing a combination, write down the tasks and criteria you expect to move. Run the original combination several times and save those records separately. Then alternate the old and new combinations on the same tasks, holding the model, tools and budget fixed unless one of them is the intended change. Supply the combination digests from `meta.json`.
 
 ```sh
-p2b report ./ab-runs --aa CONFIG_A --ab CONFIG_A CONFIG_B --baseline-runs ./aa-runs --format md
+p2b report ./ab-runs --aa COMBO_A --ab COMBO_A COMBO_B --baseline-runs ./aa-runs --format md
 ```
 
 The report gives a direction only when all three conditions hold.
@@ -43,6 +43,6 @@ The report gives a direction only when all three conditions hold.
 
 Otherwise the report returns `inconclusive` and explains why. It prioritizes identical effective settings, then insufficient samples, a nonsignificant test, and a difference within the baseline spread. It shows the Fisher p-value whenever both groups have observations. For example, 4/4 against 3/4 has p = 1 and insufficient observations. A stable baseline with 5/5 against 0/5 has p ≈ 0.008 and supports a direction. The thresholds live in [statistics.py](../src/practice2bench/report/statistics.py). Correlated runs or repeated comparisons limit the interpretation of a p-value.
 
-`--baseline-runs` may be repeated. Its records must be disjoint from the comparison records and precede them. Their run IDs and phase remain visible, and only the A/B observations enter the A/B rates. Without a separate directory, the report labels the reference as repeated runs from the supplied set. With `--ab`, the default reference configuration is A. When both snapshots produced identical effective settings, their comparison stays inconclusive even when observed rates differ. Earlier records without an effective configuration digest can still be compared by snapshot.
+`--baseline-runs` may be repeated. Its records must be disjoint from the comparison records and precede them. Their run IDs and phase remain visible, and only the A/B observations enter the A/B rates. Without a separate directory, the report labels the reference as repeated runs from the supplied set. With `--ab`, the default reference combination is A. When both snapshots produced identical effective settings, their comparison stays inconclusive even when observed rates differ. Earlier records without an effective combination digest can still be compared by snapshot.
 
-If only the verifier or rubric changed, run `p2b verify` on both configurations' retained artifact directories with the same frozen revision and compare the re-scored verdicts. Preserve the original run records. Start a new baseline when the task meaning changes.
+If only the verifier or rubric changed, run `p2b verify` on both combinations' retained artifact directories with the same frozen revision and compare the re-scored verdicts. Preserve the original run records. Start a new baseline when the task meaning changes.

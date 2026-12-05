@@ -20,14 +20,8 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def _legacy_name() -> str:
-    from practice2bench.harness.registry import legacy_name
-
-    return legacy_name()
-
-
 class Source(Record):
-    agent: str = Field(default_factory=_legacy_name, pattern=r"^[a-z][a-z0-9-]*$")
+    agent: str = Field(default="unknown", pattern=r"^[a-z][a-z0-9-]*$")
     agent_version: str | None = None
     sha256: Digest
 

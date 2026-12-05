@@ -22,7 +22,7 @@ p2b run examples/travel-expense/task --combo bench/a.yaml --out runs/aa --runs 4
 
 The YAML records the harness, the snapshot location, its content fingerprint and the requested model. The combination identity is portable across directory moves. Explicit `--model` overrides the snapshot model. Without that flag the harness uses its captured runtime or default selection and records `requested_model: unpinned`. If the harness reports the model it actually used, the run stores that value in `actual_model`. An unavailable actual model stays null. Each record also retains the snapshot manifest, its fingerprint, the harness version, model vendor, phase, sequence and trial number.
 
-`p2b restore bench/snapshot-A` restores the recorded files at the original roots. Supply the same `--home`, `--project` and `--user-root` options used for capture. Use a dedicated profile for a restore rehearsal. The legacy `--agent`, `--config` and `p2b config snapshot/restore` forms print migration hints. See the [snapshot and restore procedure](run.md).
+`p2b restore bench/snapshot-A` restores the recorded files at the original roots. Supply the same `--home`, `--project` and `--user-root` options used for capture. Use a dedicated profile for a restore rehearsal. The legacy `--agent`, `--config` and `p2b config snapshot/restore` forms print migration hints and are scheduled for removal in v0.3.0. See the [snapshot and restore procedure](run.md).
 
 ## Alternate combinations
 
@@ -48,6 +48,14 @@ Unpinned models and unrecognized vendors cause `judge_vendor_unknown`. A shared 
 The adapter checks the installed version against the SUT snapshot before execution. `--judge-snapshot DIR` pins the judge version without exposing the snapshot to the judge. Otherwise the runner uses a matching harness version from the selected snapshots or captures the installed version before the batch. It checks this value again before the first judge call. External scoring starts after all subject calls so reported model identities across the entire batch inform the vendor check. An unexpected model can further restrict grading. The verdict retains actual requests and reported models.
 
 For standalone `verify`, select the original `artifacts/` directory alongside its `meta.json`, or declare the subject combinations with repeated `--combo`. For a comparison, supply every participating combination. A missing subject identity withholds external decisions. Preview the exact payload with `--plan`. See [executable check trust and judging](verify.md).
+
+## A local judge snapshot
+
+The Linux release trial demonstrates a pinned local judge route. The user vendor table identifies the IBM and Microsoft model IDs. The clients read their explicit endpoint from their own snapshots, while the judge uses its own version and routing settings. The following invocation uses the references generated during the trial. [Setup, source hashes and commands](release-v0.2.0.md#three-model-vendors-on-linux)
+
+~~~sh
+p2b run task --combo A/combo.yaml --combo B/combo.yaml --interleave --runs 2 --judge claude-code:phi-3-mini-4k-instruct --judge-snapshot judge/snapshot --out runs/paired --plan
+~~~
 
 ## Windows acceptance for M2-2
 

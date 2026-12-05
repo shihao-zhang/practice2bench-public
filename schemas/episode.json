@@ -187,6 +187,7 @@
       "additionalProperties": false,
       "properties": {
         "agent": {
+          "default": "unknown",
           "pattern": "^[a-z][a-z0-9-]*$",
           "title": "Agent",
           "type": "string"

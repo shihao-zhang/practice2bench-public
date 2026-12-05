@@ -1,6 +1,6 @@
 # Authoring and freezing a task
 
-Import a Codex Episode, slice the chosen interval, and ask the expert to attest that the frozen material suffices. The authoring Skill walks through these decisions. [Expert interview workflow](../skills/p2b-author/SKILL.md)
+Import an Episode from the selected harness, slice the chosen interval, and ask the expert to attest that the frozen material suffices. The authoring Skill walks through these decisions. [Expert interview workflow](../skills/p2b-author/SKILL.md)
 
 ```sh
 p2b slice attest slice

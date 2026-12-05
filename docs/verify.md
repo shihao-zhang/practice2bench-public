@@ -13,7 +13,7 @@ p2b verify examples/travel-expense/task examples/travel-expense/task/p2b/samples
 
 ## What reaches the judge
 
-For each judged criterion, the judge receives its identifier, statement, basis, signed weight and clarification policy, every UTF-8 text file in the selected artifact directory, and the quoted source passage with its material-relative filename. Text newlines are normalized to LF. The prompt omits parent paths, configuration identities, failed examples, candidate answers and defect anchors. Put only intended deliverables in the directory. Links, Windows reparse points and hidden artifact files are rejected for judged inputs.
+For each judged criterion, the judge receives its identifier, statement, basis, signed weight and clarification policy, every UTF-8 text file in the selected artifact directory, and the quoted source passage with its material-relative filename. Text newlines are normalized to LF. The prompt omits parent paths, combination identities, failed examples, candidate answers and defect anchors. Put only intended deliverables in the directory. Links, Windows reparse points and hidden artifact files are rejected for judged inputs.
 
 `--plan` lists the receiving implementation and service, every criterion and its field names, artifact and material names, UTF-8 byte counts, SHA-256 hashes and the exact serialized prompt hash per request. The same inputs feed execution and the manifest in the verdict. Running a plan neither sends requests nor executes check scripts. A deterministic-only pack lists no judge requests.
 
@@ -48,6 +48,6 @@ codex --no-daemon -a never exec --ephemeral --ignore-user-config --ignore-rules
   --enable skip_host_skill_discovery -
 ```
 
-The judge receives evidence through the prompt. Its working directory contains no artifact files, AGENTS.md, skill or MCP configuration. Built-in system instructions and organizational service policies still apply. A test plants synthetic instructions, skills, MCP settings and an unrelated environment secret and inspects the child execution boundary. Another test compares the complete prompts for identical artifacts placed under different sample and configuration names.
+The judge receives evidence through the prompt. Its working directory contains no artifact files, AGENTS.md, skill or MCP configuration. Built-in system instructions and organizational service policies still apply. A test plants synthetic instructions, skills, MCP settings and an unrelated environment secret and inspects the child execution boundary. Another test compares the complete prompts for identical artifacts placed under different sample and combination names.
 
 The CLI adapter was smoke-tested with Codex CLI 0.171.0 using a synthetic answer of `4`. The live response marked it `met` and cited the value in `answer.txt`. Read the Codex [non-interactive guide](https://developers.openai.com/codex/noninteractive/) and [configuration reference](https://developers.openai.com/codex/config-reference/) for the CLI options.

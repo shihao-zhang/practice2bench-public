@@ -526,3 +526,18 @@ def test_unpinned_policy_and_reported_vendor_are_distinct(
         == result["criteria"][1]["reason"]
         == "judge_vendor_unknown"
     )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["import", str(EX / "trace/session.jsonl")],
+        ["snapshot"],
+        ["demo", "--example", str(EX)],
+    ],
+)
+def test_new_entry_points_require_explicit_harness(arguments, tmp_path, capsys):
+    out = tmp_path / "never"
+    assert main([*arguments, "--out", str(out)]) == 2
+    assert json.loads(capsys.readouterr().err)["kind"] == "harness_required"
+    assert not out.exists()

@@ -73,7 +73,7 @@ def test_identical_effective_configs_prevent_attribution(tmp_path):
     conclusion = report["tasks"][0]["ab"]
     assert conclusion["conclusion"] == "inconclusive"
     assert conclusion["attribution"] == "same_effective_configuration"
-    assert "有效配置相同，差异不足以归因" in render(report, "md")
+    assert "有效设置相同，差异不足以归因" in render(report, "md")
 
 
 def test_render_escapes_untrusted_output():

@@ -1,12 +1,12 @@
-# Running and restoring a configuration
+# Run a combination and restore its harness snapshot
 
 Tasks with `tools: sandboxed` run a native tool loop using the scoped workspace service. See [workspace execution](workspace.md) for write boundaries, network policy, budgets, tool logs and platform support. The document profile below applies to `tools: none`.
 
-M1 runs L0/L1 document tasks with a native, signed-in Codex CLI. The Agent receives the task's instruction, conversation frozen before t₀, material contents, and selected instruction files. It returns the requested text through a JSON schema. The host writes the resulting UTF-8 documents under `artifacts/`. The default output is `review.md`.
+L0/L1 document tasks use the selected harness and model. See the [adapter overview](harness.md) for setup. The Agent receives the task's instruction, conversation frozen before t₀, material contents, and selected instruction files. It returns the requested text through a JSON schema. The host writes the resulting UTF-8 documents under `artifacts/`. The default output is `review.md`.
 
 ## Scope of document runs
 
-The effective settings in this release are the model, supported runtime parameters, and instruction text read from selected AGENTS.md and SKILL.md files. MCP definitions, tool permissions, plugins, skill loading and multi-step tool execution are outside the document workflow. A change confined to an MCP definition changes the inventory digest while preserving the effective settings digest. The report shows `same_effective_configuration` for that pair. A downloaded pack with Python checks needs explicit permission before a run can invoke the model. [Check execution policy](verify.md)
+For a document task, the effective settings are the model, supported runtime parameters, and instruction text read from selected AGENTS.md and SKILL.md files. MCP definitions, tool permissions, plugins, skill loading and multi-step tool execution are outside the document workflow. A change confined to an MCP definition changes the inventory digest while preserving the effective settings digest. The report shows `same_effective_configuration` for that pair. A downloaded pack with Python checks needs explicit permission before a run can invoke the model. [Check execution policy](verify.md)
 
 ## Choose the output documents
 
@@ -21,11 +21,11 @@ Use relative, slash-separated paths with distinct names on Windows, macOS and Li
 ## Snapshot A and restore it
 
 ~~~sh
-p2b config snapshot --agent codex --out bench/config-A
-# Edit the configuration you intend to study, then record B.
-p2b config snapshot --agent codex --out bench/config-B
-p2b config restore bench/config-A
-p2b config snapshot --agent codex --out bench/config-restored
+p2b snapshot --harness codex --out bench/config-A
+# Edit the harness setting you intend to study, then record B.
+p2b snapshot --harness codex --out bench/config-B
+p2b restore bench/config-A
+p2b snapshot --harness codex --out bench/config-restored
 ~~~
 
 Use `--home` to select Codex's configuration directory, `--project` for the project working directory and `--user-root` for user skills. Supply the same roots on restore. Keep the snapshot outside folders being inventoried. A snapshot contains `manifest.json`, local root references and content-addressed files. All inventories include hashes, the native CLI version, model/provider settings, and a note about server-side revisions that the local machine cannot lock. Included sources cover global and project instruction files, discovered skills with their scripts, Codex configuration, rules and agent definitions. Project ancestors begin at the Git root. The reproducible live document profile applies the listed model settings and instruction texts. `AGENTS.override.md` takes precedence in its scope. Review `--plan` before using personal instructions.
@@ -44,15 +44,16 @@ changed_files=1  A_equals_restored=true  credential_rotation_preserved=true
 ## Run the task
 
 ~~~sh
-p2b run examples/travel-expense/task --agent codex --config bench/config-A --runs 3 --timeout 120 --budget 720 --out runs/baseline --plan
-p2b run examples/travel-expense/task --agent codex --config bench/config-A --runs 3 --timeout 120 --budget 720 --out runs/baseline --trust-checks
+p2b combo create --harness codex --snapshot bench/config-A --model gpt-6.2-astra --out bench/a.yaml
+p2b run examples/travel-expense/task --combo bench/a.yaml --runs 3 --timeout 120 --budget 720 --out runs/baseline --plan
+p2b run examples/travel-expense/task --combo bench/a.yaml --runs 3 --timeout 120 --budget 720 --out runs/baseline --trust-checks
 p2b report runs/baseline --format md
 ~~~
 
 `--timeout` caps each SUT invocation in seconds. `--budget` caps the batch wall time in seconds and `--runs` limits SUT calls. These are execution limits; provider billing and server-side model updates remain external. The local verifier also runs trusted check scripts. Judged criteria use a separate authenticated Codex process, or a recorded FakeJudge with `--judge fake`.
 
-The host stages only visible input files in a fresh temporary work directory. The CLI uses `-a never exec --ephemeral --ignore-user-config --ignore-rules --sandbox read-only`, with web search disabled, a scrubbed process environment and external tool integrations disabled. User-level and project MCP settings are excluded from the live invocation. OS sandboxing restricts model tool writes. The model connection uses the configured authentication reference. A sibling canary with random bytes is checked after each run, including failed and timed-out runs. If the canary changes, the batch stops, records `infra_error / boundary_violation` and retains the audit evidence. The regression test deliberately modifies the temporary canary and verifies that the remaining scheduled runs never start. [Native CLI options](https://developers.openai.com/codex/cli/reference/) · [Codex security](https://developers.openai.com/codex/security/)
+The host stages only visible input files in a fresh temporary work directory. The Codex document runner uses `-a never exec --ephemeral --ignore-user-config --ignore-rules --sandbox read-only`, with web search disabled, a scrubbed process environment and external tool integrations disabled. User-level and project MCP settings are excluded from the live invocation. OS sandboxing restricts model tool writes. The model connection uses the configured authentication reference. A sibling canary with random bytes is checked after each run, including failed and timed-out runs. If the canary changes, the batch stops, records `infra_error / boundary_violation` and retains the audit evidence. The regression test deliberately modifies the temporary canary and verifies that the remaining scheduled runs never start. [Native CLI options](https://developers.openai.com/codex/cli/reference/) · [Codex security](https://developers.openai.com/codex/security/)
 
-Each completed run has a unique directory holding `meta.json`, `artifacts/` and `verdict.json`. The metadata retains the configuration hash, budget, dates, visible-input digests and canary result. The verdict preserves criterion outcomes, the actual judge data flow and critical failures. Use these artifacts to rejudge a verifier revision without paying for another SUT run.
+Each completed run has a unique directory holding `meta.json`, `artifacts/` and `verdict.json`. The metadata retains the combination and snapshot hashes, budget, dates, visible-input digests and canary result. The verdict preserves criterion outcomes, the actual judge data flow and critical failures. Use these artifacts to rejudge a verifier revision without paying for another SUT run.
 
 Each batch takes a private, verified copy of the frozen task. The SUT receives only its visible task inputs, while grading reads the rubric and checks from that same batch copy. Editing or revalidating the original task while an Agent is running cannot change how its output is judged.

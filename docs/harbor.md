@@ -13,7 +13,7 @@ The Docker build context contains the synthetic policy and ledger plus the gener
 
 Inspect the trial's verifier logs. A successful replay yields outcome pass in verdict.json and 1 in reward.txt. An unrecorded answer needs a live or separately calibrated judge for the judged criteria. The recorded judge supports regression testing against the supplied documents.
 
-The checkout's offline test prepares the bundle in a fresh directory, checks the agent image inputs and runs the packaged verifier against the Oracle document on the host. This Windows environment lacked a Docker engine and Harbor CLI during initial acceptance. An actual Harbor trial result is outstanding. [Harbor verifier output](https://docs.harborframework.com/tasks/verifier)
+The checkout's offline test prepares a fresh bundle, checks the agent image inputs and runs the packaged verifier against the Oracle document. The v0.2 Linux rehearsal used Docker and Harbor 0.28.0 on the primary and adjacent tasks. For each task, the correct artifact received reward 1 and the original erroneous artifact received 0. The job retained criterion decisions alongside the rewards. These observations cover the two synthetic packs and the tested image. [Four Docker trials](https://github.com/shihao-zhang/practice2bench/actions/runs/47495996267) · [Harbor verifier output](https://docs.harborframework.com/tasks/verifier)
 
 ~~~sh
 uv run pytest tests/e2e/test_harbor_bundle.py -q
