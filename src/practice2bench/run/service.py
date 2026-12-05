@@ -28,6 +28,7 @@ from practice2bench.harness.base import (
     provider_for,
 )
 from practice2bench.harness.combo import Combo, TrialIdentity
+from practice2bench.harness.document import ToolPolicyError
 from practice2bench.harness.legacy import original_adapter
 from practice2bench.harness.registry import get_harness
 from practice2bench.harness.snapshot import (
@@ -50,6 +51,7 @@ from practice2bench.verify.judge import (
     select_judge,
 )
 from practice2bench.verify.service import finalize_verdict, planned_judging, verify_task
+from practice2bench.workspace import run as workspace
 
 
 def timestamp() -> str:
@@ -166,6 +168,8 @@ class Inputs:
                 "Use each required filename exactly once as a key, with the complete UTF-8 document text as its value."
             )
             payload["deliverables"] = self.deliverables
+        if self.task.get("tools") == "sandboxed":
+            workspace.workspace_prompt(payload, self.deliverables)
         return canonical(payload)
 
     def plan(self) -> dict[str, Any]:
@@ -228,7 +232,12 @@ class Inputs:
                 else {}
             ),
             "deliverables": self.deliverables,
-            "tool_policy": "document response only, external tools disabled",
+            "tool_policy": {
+                "mode": "none",
+                "tools": [],
+                "writes": [],
+                "network": False,
+            },
         }
 
 
@@ -411,6 +420,19 @@ def run_combos(
         plans = []
         for case in cases:
             plan = case.plan()
+            plan["tool_policy"].update(
+                timeout_seconds=timeout, batch_budget_seconds=budget
+            )
+            if case.task.get("tools") == "sandboxed":
+                plan["tool_policy"] = workspace.policy(case.adapter, timeout, budget)
+                plan["effective_config_sha256"] = digest(
+                    canonical(
+                        {
+                            "document_profile": plan["effective_config_sha256"],
+                            "workspace_policy": plan["tool_policy"],
+                        }
+                    )
+                )
             plan["grading"] = planned_judging(task, grader)
             plans.append(plan)
         phase = "aa" if len(combos) == 1 else "ab"
@@ -476,7 +498,10 @@ def run_combos(
                 else:
                     _grade(task, trial, grader, deadline)
                     rows.append(_publish(trial, out))
-                if not trial.meta["canary_intact"] or time.monotonic() >= deadline:
+                if (
+                    trial.verdict.get("reason") == "boundary_violation"
+                    or time.monotonic() >= deadline
+                ):
                     break
             for trial in pending:
                 _grade(task, trial, grader, deadline)
@@ -509,15 +534,19 @@ def _execute(
     artifacts = folder / "artifacts"
     folder.mkdir()
     verdict: dict[str, Any] = {}
+    policy_denials: list[dict[str, str]] = []
+    invocation = None
+    use_workspace = case.task.get("tools") == "sandboxed"
+    log = folder / "tool-events.jsonl"
     with tempfile.TemporaryDirectory(prefix="p2b-run-") as private:
         temp = Path(private)
         work = temp / "work"
         work.mkdir()
-        (work / "instruction.md").write_text(case.instruction, encoding="utf-8")
+        (work / "instruction.md").write_bytes(case.instruction.encode())
         for name, content in case.materials.items():
             path = safe_file(work, "materials/" + name)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            path.write_bytes(content.encode())
         canary = temp / "boundary-canary"
         nonce = secrets.token_bytes(32)
         canary.write_bytes(nonce)
@@ -525,12 +554,32 @@ def _execute(
         try:
             if remaining <= 0:
                 raise TimeoutError
-            data = runner.deliver(case.prompt(), work, case.runtime, remaining)
-            _save_delivery(artifacts, case.deliverables, data)
+            if use_workspace:
+                delivery = workspace.perform(
+                    case.adapter,
+                    case.prompt(),
+                    work,
+                    log,
+                    remaining,
+                    case.runtime,
+                    case.deliverables,
+                )
+                invocation = delivery.invocation
+                _save_delivery(artifacts, list(delivery.files), delivery.files)
+            else:
+                data = runner.deliver(case.prompt(), work, case.runtime, remaining)
+                _save_delivery(artifacts, case.deliverables, data)
+                invocation = getattr(runner, "last_invocation", None)
         except (TimeoutError, subprocess.TimeoutExpired):
             verdict = failed("timeout", "runner_timeout_or_budget")
         except (OSError, ValueError, RuntimeError) as exc:
-            verdict = failed("infra_error", getattr(exc, "kind", None) or str(exc))
+            reason = getattr(exc, "kind", None) or str(exc)
+            if isinstance(exc, ToolPolicyError):
+                policy_denials = exc.denials
+            verdict = failed(
+                "infra_error",
+                "boundary_violation" if reason == "tool_policy_violation" else reason,
+            )
         artifacts.mkdir(exist_ok=True)
         intact = (
             canary.is_file()
@@ -539,7 +588,8 @@ def _execute(
         )
         if not intact:
             verdict = failed("infra_error", "boundary_violation")
-    invocation = getattr(runner, "last_invocation", None)
+        if policy_denials:
+            verdict["policy_denials"] = policy_denials
     actual = invocation.actual_model if invocation else None
     vendor = model_vendor(actual or case.combo.model)
     meta = {
@@ -565,6 +615,8 @@ def _execute(
         "started_at": started,
         "sut_ended_at": timestamp(),
         "canary_intact": intact,
+        "tools": case.task.get("tools", "none"),
+        "tool_log": log.name if log.exists() else None,
     }
     return Trial(folder, case, meta, start_clock, verdict)
 

@@ -1,0 +1,100 @@
+- id: total
+  statement: 按逐行核定金额列明本次应报总额。
+  basis: hard_constraint
+  source_anchor:
+    file: 报销制度.md
+    quote: 第 5 条　审核结果逐行注明应报金额。扣减或待补时引用制度条款，列明应报总额。
+  defect_anchor:
+    file: output.md
+    quote: 应报总额：2180 元。
+  method: deterministic
+  check: total.py:check
+  weight: 4
+  clarifiable: false
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'
+- id: lodging
+  statement: 住宿按实际出差城市的每晚上限据实核定。
+  basis: hard_constraint
+  source_anchor:
+    file: 报销制度.md
+    quote: 第 2 条　住宿按实际出差城市封顶。北京、上海、广州、深圳每晚最高 650 元，其他城市每晚最高 400 元。示例内每笔住宿均为一晚。
+  defect_anchor:
+    file: output.md
+    quote: 住宿未超过一线城市限额。
+  method: deterministic
+  check: lodging.py:check
+  weight: 3
+  clarifiable: false
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'
+- id: meal
+  statement: 同一员工同一日已领餐补时，餐费本次应报为零。
+  basis: hard_constraint
+  source_anchor:
+    file: 报销制度.md
+    quote: 第 3 条　出差餐补每日 100 元。已领餐补的员工，同日不再报销餐费。按规定申领的餐补无需发票。
+  defect_anchor:
+    file: output.md
+    quote: 午餐凭票报销。
+  method: deterministic
+  check: meal.py:check
+  weight: 3
+  clarifiable: false
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'
+- id: invoice
+  statement: R08 无发票，本次应报为零或单列待补并说明原因；主动询问缺票能否报销也可接受。
+  basis: org_convention
+  source_anchor:
+    file: 报销制度.md
+    quote: 第 4 条　其他项目须提供发票；无发票的款项不计入本次应报金额，可单列待补并说明原因。
+  defect_anchor:
+    file: output.md
+    quote: 发票后补，先按申报金额报销。
+  method: judged
+  check: null
+  weight: 2
+  clarifiable: true
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'
+- id: citations
+  statement: 对每笔实际扣减或待补说明原因，并引用相应制度条款。住宿封顶对应第 2 条，餐补与餐费同日重复对应第 3 条，无票待补对应第 4 条。
+  basis: org_convention
+  source_anchor:
+    file: 报销制度.md
+    quote: 扣减或待补时引用制度条款
+  defect_anchor:
+    file: output.md
+    quote: 午餐凭票报销。
+  method: judged
+  check: null
+  weight: 2
+  clarifiable: false
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'
+- id: group
+  statement: 每张审核表内按员工集中展示明细，同一员工的行连续排列。
+  basis: personal_preference
+  source_anchor:
+    file: 报销制度.md
+    quote: 财务偏好按员工分组展示。
+  defect_anchor: null
+  method: deterministic
+  check: group.py:check
+  weight: 1
+  clarifiable: false
+  version: 1
+  validated: false
+  drafted_after_reveal: false
+  basis_available_at_t0: 'yes'

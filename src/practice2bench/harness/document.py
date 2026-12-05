@@ -32,6 +32,12 @@ class InvocationError(ValueError):
         self.kind = kind
 
 
+class ToolPolicyError(InvocationError):
+    def __init__(self, kind: str, denials: list[dict[str, str]]) -> None:
+        super().__init__(kind)
+        self.denials = denials
+
+
 def checked(
     command: list[str],
     *,

@@ -1,0 +1,7 @@
+{
+  "change": "R03 only: 成都 → 上海",
+  "before": "R03: 400, total: 1740",
+  "after": "R03: 600, total: 1940",
+  "invariant": "R06 and R08 still receive zero; all other decisions stay the same.",
+  "variant": "task-adjacent"
+}

@@ -63,8 +63,22 @@ class Codex:
     ) -> Invocation:
         return process.invoke(prompt, schema, work, timeout, runtime=runtime)
 
+    def run_workspace(
+        self,
+        prompt: bytes,
+        schema: dict[str, Any],
+        work: Path,
+        timeout: float,
+        *,
+        runtime: dict[str, Any],
+        mcp: dict[str, Any],
+    ) -> Invocation:
+        return process.invoke(prompt, schema, work, timeout, runtime=runtime, mcp=mcp)
+
     def sandbox_capability(self) -> SandboxCapability:
-        return SandboxCapability()
+        return SandboxCapability(
+            True, True, "native read-only client with workspace MCP tools"
+        )
 
 
 adapter = Codex()

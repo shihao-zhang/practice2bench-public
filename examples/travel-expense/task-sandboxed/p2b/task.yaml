@@ -1,0 +1,21 @@
+tools: sandboxed
+id: travel-expense-tools
+family: travel-expense
+version: 1
+test_point: full_delivery
+fidelity: full
+answerable_attested: true
+difficulty_source: domain_judgment
+source:
+  episode_sha256: 2c691ac149b3347e5de5a31b20149722f70df79d5d7dcf13f6fc06197a36048b
+  t0: 8
+  t1: 9
+usage_history:
+  disclosed_to: []
+  purposes: []
+  used_for_training_or_tuning: null
+  exclusive_until: null
+  licensed_to: []
+noted_at: '2026-12-03T17:25:30.711443Z'
+first_validated_at: '2026-12-03T17:35:54.679167Z'
+scoring_eligible: true

@@ -1,5 +1,7 @@
 # Running and restoring a configuration
 
+Tasks with `tools: sandboxed` run a native tool loop using the scoped workspace service. See [workspace execution](workspace.md) for write boundaries, network policy, budgets, tool logs and platform support. The document profile below applies to `tools: none`.
+
 M1 runs L0/L1 document tasks with a native, signed-in Codex CLI. The Agent receives the task's instruction, conversation frozen before t₀, material contents, and selected instruction files. It returns the requested text through a JSON schema. The host writes the resulting UTF-8 documents under `artifacts/`. The default output is `review.md`.
 
 ## Scope of document runs

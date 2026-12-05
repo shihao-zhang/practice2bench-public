@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0a4
+
+- Add `tools: sandboxed` to let native clients read files, compute and save artifacts through a workspace-scoped MCP server. Existing tasks default to document mode.
+- Record tool policies and tool activity, terminate process trees on timeout and stop a batch on a boundary violation. Optional Python scripts run inside a local, offline Docker worker.
+- Supply a synthetic tool-using expense task and a reproducible Linux trial using a local model with the Claude Code and OpenCode clients. [Tool execution and limits](docs/workspace.md)
+
 ## v0.2.0a3
 
 - Add Claude Code, OpenCode and Antigravity adapters for native trace import, snapshots, document tasks and independent judging.

@@ -3,12 +3,17 @@
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
-from practice2bench.harness.base import Invocation
+from practice2bench.harness.base import (
+    CapabilityUnavailable,
+    Invocation,
+    SandboxCapability,
+)
 from practice2bench.harness.document import (
     DocumentCLI,
     InvocationError,
@@ -54,7 +59,12 @@ def _parameters(schema: dict[str, Any], mcp: dict[str, Any] | None) -> dict[str,
                 "mode": "primary",
                 "description": "Evaluate one task",
                 "permissions": permissions,
-                "system": "Return only JSON matching this schema. "
+                "system": (
+                    "Use p2b MCP tools to read task files, run queries and write the named files. You must call write_file once for each deliverable before finishing. Only after the tool confirms the save, report a summary. "
+                    if mcp
+                    else ""
+                )
+                + "Your final message must be JSON matching this schema. "
                 + json.dumps(schema, ensure_ascii=False),
             }
         },
@@ -153,6 +163,10 @@ class OpenCode(DocumentCLI):
         mcp: dict[str, Any] | None = None,
     ) -> Invocation:
         deadline = time.monotonic() + timeout
+        if mcp and not self.sandbox_capability().write_boundary:
+            raise CapabilityUnavailable(
+                "OpenCode workspace runs require WSL or a Linux container"
+            )
         cli = self.executable()
         env = portable_env()
         # Keep the CLI-managed provider connection in its ordinary data store.
@@ -217,6 +231,27 @@ class OpenCode(DocumentCLI):
             if info.get("id") != sid:
                 raise InvocationError("inconsistent_session")
             return Invocation(text, _identity(export), info.get("tokens"))
+
+    run_workspace = run
+
+    def sandbox_capability(self) -> SandboxCapability:
+        if sys.platform == "linux":
+            if Path("/.dockerenv").is_file() or Path("/run/.containerenv").is_file():
+                return SandboxCapability(
+                    True,
+                    True,
+                    "Linux container, OpenCode deny-all permissions with workspace-only MCP",
+                )
+            release = Path("/proc/sys/kernel/osrelease")
+            if release.exists() and "microsoft" in release.read_text().lower():
+                return SandboxCapability(
+                    True,
+                    True,
+                    "WSL, OpenCode deny-all permissions with workspace-only MCP",
+                )
+        return SandboxCapability(
+            False, False, "OpenCode requires WSL or Linux container for workspace tools"
+        )
 
 
 adapter = OpenCode()

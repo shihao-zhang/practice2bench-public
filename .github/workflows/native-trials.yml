@@ -1,0 +1,51 @@
+name: Local model integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [m2-4-workspace-tools]
+permissions:
+  contents: read
+concurrency:
+  group: local-model-8b-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [claude-code, opencode]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build trial clients
+        run: docker build -t trial-clients -f scripts/acceptance/Dockerfile .
+      - name: Prepare local inference
+        run: |
+          mkdir -p "$RUNNER_TEMP/model"
+          curl -fLsS --retry 3 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf' -o "$RUNNER_TEMP/model/qwen.gguf"
+          echo "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785  $RUNNER_TEMP/model/qwen.gguf" | sha256sum -c -
+          docker run -d --name trial-model --network none --mount type=bind,src="$RUNNER_TEMP/model",dst=/models,readonly \
+            ghcr.io/ggml-org/llama.cpp@sha256:274fd90110965ee3c3bf519894745d139eb537c2ea045225c86a9fec8601a21c -m /models/qwen.gguf --alias qwen3-8b --port 8080 \
+            --host 127.0.0.1 --temp 0 --jinja --reasoning off -t 4 -np 1 -c 32768
+      - name: Exercise native clients with loopback-only model access
+        run: |
+          docker run --rm --network container:trial-model --cap-drop ALL --security-opt no-new-privileges trial-clients ${{ matrix.harness }}
+      - if: always()
+        run: |
+          docker logs --tail 40 trial-model || true
+          docker rm -f trial-model || true
+  python-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --python 3.11
+      - run: |
+          docker pull python:3.11-slim
+          export P2B_PYTHON_IMAGE="$(docker image inspect python:3.11-slim --format '{{.Id}}')"
+          uv run pytest -q tests/test_workspace.py -k docker_python_worker

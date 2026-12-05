@@ -83,6 +83,15 @@
   },
   "additionalProperties": false,
   "properties": {
+    "tools": {
+      "default": "none",
+      "enum": [
+        "none",
+        "sandboxed"
+      ],
+      "title": "Tools",
+      "type": "string"
+    },
     "id": {
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
       "title": "Id",

@@ -333,6 +333,7 @@ def _validate(pack: Path, persist: bool) -> dict[str, Any]:
                     "scoring_eligible",
                     "noted_at",
                     "first_validated_at",
+                    *(["tools"] if task.tools == "none" else []),
                 },
             ),
             "instruction": digest(bundled_path(pack, "instruction.md")),

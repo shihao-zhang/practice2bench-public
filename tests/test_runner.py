@@ -6,11 +6,47 @@ from pathlib import Path
 
 import pytest
 
+from practice2bench.harness.antigravity import _check_denials
 from practice2bench.run.config import discover_roots, load_manifest, restore, snapshot
 from practice2bench.run.service import run_batch
 from practice2bench.verify.judge import FakeJudge
 
 TASK = Path(__file__).parents[1] / "examples/travel-expense/task"
+
+
+@pytest.mark.parametrize(
+    ("tool", "category", "reason"),
+    [
+        ("run_command", "native_command", "boundary_violation"),
+        ("read_file", "native_filesystem", "boundary_violation"),
+        ("read_url", "native_network", "boundary_violation"),
+        ("exit_plan_mode", "mode_transition", "boundary_violation"),
+        ("unknown_example", "unclassified_restricted_tool", "boundary_violation"),
+        ("finish", "internal_response", "internal_tool_denied"),
+    ],
+)
+def test_run_retains_minimal_denial_evidence(setup, tmp_path, tool, category, reason):
+    class DeniedRunner:
+        def deliver(self, *args):
+            _check_denials(
+                [
+                    {
+                        "event": "PreToolUse",
+                        "decision": "deny",
+                        "tool": tool,
+                        "args": {"content": "PRIVATE-BODY-MARKER"},
+                    }
+                ]
+            )
+
+    out = tmp_path / "rejected"
+    row = run_batch(
+        TASK, setup[-1], out, 1, 10, 30, agent=DeniedRunner(), trust_checks=True
+    )["runs"][0]
+    verdict = json.loads((out / row["run_id"] / "verdict.json").read_bytes())
+    assert verdict["reason"] == reason and verdict["outcome"] == "infra_error"
+    assert verdict["policy_denials"] == [{"tool": tool, "classification": category}]
+    assert "PRIVATE-BODY-MARKER" not in json.dumps(verdict)
 
 
 @pytest.fixture

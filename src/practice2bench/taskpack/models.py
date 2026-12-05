@@ -48,6 +48,7 @@ class UsageHistory(Model):
 
 
 class Task(Model):
+    tools: Literal["none", "sandboxed"] = "none"
     id: Identifier
     family: Identifier
     version: PositiveVersion
