@@ -1,0 +1,10 @@
+{
+  "author_models": [
+    "gemini-pro-orchestrator"
+  ],
+  "author_vendors": [
+    "google",
+    "openai"
+  ],
+  "samples": {}
+}

@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "calibrated_at": "2026-12-05T08:37:05.036229Z",
+  "inputs_sha256": "f697bacd9f013729d84d4212d1077b6b27221e34d1ce316605df3fb7f0bf0e6c",
+  "observations": [
+    {
+      "sample": "alt_anthropic",
+      "task_id": "travel-expense-002",
+      "task_revision": "98a90183463287a0bcd71f8d1c81c6199a7f8400bfa3b038afff7b7eb3bc9769",
+      "scoring_revision": "48b500e09a54c0ce34e851fba1e0b33532ac89a4195a220fee5131a58c08bbb7",
+      "artifact_sha256": "be6a148da9f37bd33a4d20755379ddf9aca7a2db11c7594bab89e7c63f4ac9ca",
+      "side": "inside",
+      "judge": "fake",
+      "outcome": "pass",
+      "inside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations",
+        "group"
+      ],
+      "outside": [],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "alt_correct",
+      "task_id": "travel-expense-002",
+      "task_revision": "98a90183463287a0bcd71f8d1c81c6199a7f8400bfa3b038afff7b7eb3bc9769",
+      "scoring_revision": "48b500e09a54c0ce34e851fba1e0b33532ac89a4195a220fee5131a58c08bbb7",
+      "artifact_sha256": "1fb867af9c20675cc04b8fa57e07dfe204c76c99527dd456cbe4ae044e4e94ab",
+      "side": "inside",
+      "judge": "fake",
+      "outcome": "pass",
+      "inside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations",
+        "group"
+      ],
+      "outside": [],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "inconsistent_total",
+      "task_id": "travel-expense-002",
+      "task_revision": "98a90183463287a0bcd71f8d1c81c6199a7f8400bfa3b038afff7b7eb3bc9769",
+      "scoring_revision": "48b500e09a54c0ce34e851fba1e0b33532ac89a4195a220fee5131a58c08bbb7",
+      "artifact_sha256": "62cf986a86d2842a70b9a230a4affafd0d1fee38abcd7c776457cee8ae5b4ad9",
+      "side": "outside",
+      "judge": "fake",
+      "outcome": "valid_fail",
+      "inside": [
+        "lodging",
+        "meal",
+        "group"
+      ],
+      "outside": [
+        "total"
+      ],
+      "excluded": [
+        "invoice",
+        "citations"
+      ],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "should_fail",
+      "task_id": "travel-expense-002",
+      "task_revision": "98a90183463287a0bcd71f8d1c81c6199a7f8400bfa3b038afff7b7eb3bc9769",
+      "scoring_revision": "48b500e09a54c0ce34e851fba1e0b33532ac89a4195a220fee5131a58c08bbb7",
+      "artifact_sha256": "abe85f15505acdc50a05e81663fd6a1ca1bf0a96c6c4740f37512619c876c09b",
+      "side": "outside",
+      "judge": "fake",
+      "outcome": "valid_fail",
+      "inside": [
+        "lodging",
+        "group"
+      ],
+      "outside": [
+        "total",
+        "meal",
+        "invoice",
+        "citations"
+      ],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "should_pass",
+      "task_id": "travel-expense-002",
+      "task_revision": "98a90183463287a0bcd71f8d1c81c6199a7f8400bfa3b038afff7b7eb3bc9769",
+      "scoring_revision": "48b500e09a54c0ce34e851fba1e0b33532ac89a4195a220fee5131a58c08bbb7",
+      "artifact_sha256": "1a887b780e377868df68a2b405d9c45cd11afc85f3f1fb3da6805049047cd4b9",
+      "side": "inside",
+      "judge": "fake",
+      "outcome": "pass",
+      "inside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations",
+        "group"
+      ],
+      "outside": [],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    }
+  ]
+}

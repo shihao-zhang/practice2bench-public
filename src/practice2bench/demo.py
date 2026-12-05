@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from practice2bench.harness.registry import legacy_name
+from practice2bench.taskpack.samples import ORIGINS, read_origins
 from practice2bench.taskpack.storage import bundled_path, load_yaml, write_yaml
 
 # These are the only executable example files trusted by this distribution.
 _TRAVEL_CHECKS = {
-    "expense_rules.py": "3e8f61c51aaeae8fc2107e9d9eb5700cf41ccf6968105e13606551c7d5b255b2",
+    "expense_rules.py": "eae164df7f38f14d9e9af3a2bab9b607d1db746202bcbb900203901b8a01fa0b",
     "group.py": "58001e4895272c26fd23482f6a094af6a7d4d6e56b98c94b02a7b865c38aafb3",
     "lodging.py": "8015d0faf09c8d26ee5b99bb33faf2bfe85b035c2f81ad6451fa6e68f22232ed",
     "meal.py": "ebf5d5ec0ae6ae4f6bf15d753f2b328cc4b6b2d33191f7f64bc44a37d97cc391",
@@ -126,23 +127,28 @@ def run(args: argparse.Namespace) -> str | dict[str, Any]:
     cli("author", "reveal", pack)
     if not cli("author", "context", pack, "--plan")["revealed"]:
         raise ValueError("Candidate was unavailable after reveal")
-    for label in ("should_fail", "alt_correct", "adjacent"):
+    origins = read_origins(source)
+    for label in origins.samples:
+        if label == "should_pass":
+            continue
         shutil.copytree(
             source / "p2b/samples" / label,
             pack / "p2b/samples" / label,
             dirs_exist_ok=True,
         )
     shutil.copyfile(source / "p2b/fake-judge.json", pack / "p2b/fake-judge.json")
+    if (source / ORIGINS).exists():
+        shutil.copyfile(source / ORIGINS, pack / ORIGINS)
     validation = cli("pack", "validate", pack)
-    samples = {}
-    for label in ("should_pass", "should_fail", "alt_correct"):
-        decision = cli("verify", pack, pack / "p2b/samples" / label, "--judge", "fake")
-        if decision["outcome"] != ("valid_fail" if label == "should_fail" else "pass"):
+    calibration = cli("pack", "calibrate", pack, "--judge", "fake")
+    samples = calibration["sample_results"]
+    if not {"should_pass", "should_fail", "alt_correct"} <= samples.keys():
+        raise ValueError("Published replay requires the three original samples")
+    for label, decision in samples.items():
+        if decision["outcome"] != (
+            "valid_fail" if origins.samples[label].kind == "should_fail" else "pass"
+        ):
             raise ValueError(f"Unexpected {label} outcome: {decision['outcome']}")
-        samples[label] = {
-            "outcome": decision["outcome"],
-            "critical_failures": decision["critical_failures"],
-        }
     live = None
     if not args.offline:
         with tempfile.TemporaryDirectory(prefix="p2b-profile-") as temp:

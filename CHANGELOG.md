@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0a5
+
+- Record the origin of each contrasting answer and warn when an eligible task lacks an independently written alternative.
+- Calibrate positive, negative and adjacent examples against individual criteria. Reports retain actual evidence for both sides and identify criteria with only one observed side.
+- Screen common failures across vendors. Exclude suspect tasks from ability counts until the expert records a resolution. Reassess new evidence.
+- Check the expense examples' stated total against the itemized amounts. An independent Qwen3-4B answer exposed a correct printed total coupled with a missing 100-yuan allowance.
+
 ## v0.2.0a4
 
 - Add `tools: sandboxed` to let native clients read files, compute and save artifacts through a workspace-scoped MCP server. Existing tasks default to document mode.

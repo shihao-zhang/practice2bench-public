@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import build_report
+from .diagnostics import diagnostic_lines
 
 
 def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -60,6 +61,7 @@ def render(result: dict[str, Any], fmt: str) -> str:
         sections.append(("p", f"{alert['reason']} — {alert['action']}"))
     for task in result["tasks"]:
         sections.append(("h2", task["id"]))
+        sections.extend(diagnostic_lines(task))
         for cfg, counts in task["configurations"].items():
             sections.append(("item", _record_line(cfg, counts)))
         if aa := task["aa"]:
@@ -93,6 +95,7 @@ def render(result: dict[str, Any], fmt: str) -> str:
                 "same_effective_configuration": "有效配置相同，差异不足以归因。",
                 "insufficient_samples": "样本不足。A/B 各需 5 次有效运行，A/A 至少 4 次。",
                 "not_significant": "检验不显著。",
+                "suspect_task": "该题待专家复核，已移出比较。",
                 "within_aa_spread": "差异未超出 A/A 波动。",
             }
             if reason := reasons.get(ab.get("reason", "")):

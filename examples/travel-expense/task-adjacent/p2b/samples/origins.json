@@ -1,0 +1,30 @@
+{
+  "author_models": [
+    "gemini-pro-orchestrator"
+  ],
+  "author_vendors": [
+    "google",
+    "openai"
+  ],
+  "samples": {
+    "inconsistent_total": {
+      "kind": "should_fail",
+      "origin": "independent_model",
+      "model": "qwen3-4b",
+      "vendor": "alibaba",
+      "harness": "opencode",
+      "artifact_sha256": "62cf986a86d2842a70b9a230a4affafd0d1fee38abcd7c776457cee8ae5b4ad9",
+      "prompt_sha256": "dbd616b994f9a4b26139e04fd95b01fc4b94e05d88f545e76385815e18a1c336",
+      "generated_for_revision": "357f594fd843087fe9ed7d25fef419c73396e6eaf281664134c74782ea18328e"
+    },
+    "alt_anthropic": {
+      "kind": "alt_correct",
+      "origin": "independent_model",
+      "model": "claude-sonnet-5-5-low",
+      "vendor": "anthropic",
+      "harness": "antigravity",
+      "prompt_sha256": "c020b429bacdb7fcb1e0526aaed7f2ca085cc692e019a496798601138494be9d",
+      "artifact_sha256": "be6a148da9f37bd33a4d20755379ddf9aca7a2db11c7594bab89e7c63f4ac9ca"
+    }
+  }
+}

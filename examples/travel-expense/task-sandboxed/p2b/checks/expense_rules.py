@@ -89,17 +89,38 @@ def outcome(ok, reason):
 
 def check_total(artifacts, materials):
     text = read_document(artifacts)
-    required = sum(expected(ledger(materials)).values())
+    due = expected(ledger(materials))
+    required = sum(due.values())
+    # A document may put the pending row in its own table. Compare by row ID
+    # across all tables and count each ID once in the payable total.
+    submitted = {}
+    for row_id, value, _ in table_rows(text):
+        if value is None or (row_id in submitted and submitted[row_id] != value):
+            return outcome(
+                False, f"Invalid or conflicting payable amounts for {row_id}."
+            )
+        submitted[row_id] = value
+    if submitted.keys() != due.keys():
+        missing = sorted(due.keys() - submitted.keys())
+        extra = sorted(submitted.keys() - due.keys())
+        return outcome(
+            False,
+            f"Payable rows differ from the ledger. Missing {missing}, extra {extra}.",
+        )
+    actual = sum(submitted.values())
+    wrong = [k for k, value in due.items() if submitted[k] != value]
     totals = []
     for line in text.splitlines():
         for value in re.findall(
-            r"(?:应报总额|应报合计|合计应报|总应报金额|应报总金额|总计应报)[^\d\n]{0,24}(\d[\d,]*(?:\.\d+)?)",
+            r"(?:应报总额|应报合计|合计应报|总应报金额|应报总金额|总计应报)[^\d\n]{0,24}?(-?\d[\d,]*(?:\.\d+)?)",
             line,
         ):
             totals.append(amount(value))
     return outcome(
-        bool(totals) and all(x == required for x in totals),
-        f"Expected an explicit reimbursable total of {required} yuan. Found {totals}.",
+        not wrong and bool(totals) and all(x == actual == required for x in totals),
+        f"Row amounts sum to {actual} yuan. Expected {required}, "
+        f"reported {', '.join(str(value) for value in totals) or 'none'}. "
+        f"Incorrect rows: {', '.join(wrong) or 'none'}.",
     )
 
 
@@ -120,9 +141,9 @@ def check_category(artifacts, materials, category):
 def check_groups(artifacts, materials):
     employees = {r["行号"]: r["员工"] for r in ledger(materials)}
     actual = table_rows(read_document(artifacts))
-    if sorted(i for i, _, _ in actual) != sorted(employees):
+    if {i for i, _, _ in actual} != set(employees):
         return outcome(
-            False, "Expected each claim identifier once across the review tables."
+            False, "Expected the review tables to cover the ledger identifiers."
         )
     for section in {s for _, _, s in actual}:
         seen = set()

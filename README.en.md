@@ -1,6 +1,6 @@
 # practice2bench
 
-**Experimental · v0.2.0a4 · Python 3.11+ · MIT**
+**Experimental · v0.2.0a5 · Python 3.11+ · MIT**
 
 Turn a correction from expert work, or a mistake an expert prevented, into a task that can test a harness and model together. Freeze the information available at the decision, interview the expert before revealing their final document, then run and score new output against grounded criteria.
 
@@ -15,12 +15,12 @@ This prerelease supports Codex, Claude Code, OpenCode and Antigravity for trace 
 Install [uv](https://docs.astral.sh/uv/) and sign in to the native Codex CLI for live runs. The following commands use the tagged source and its locked dependencies. Choose a new output directory on each replay.
 
 ~~~sh
-git clone --branch v0.2.0a4 --depth 1 https://github.com/shihao-zhang/practice2bench.git
+git clone --branch v0.2.0a5 --depth 1 https://github.com/shihao-zhang/practice2bench.git
 cd practice2bench
 uv run --locked p2b demo --out runs/first-review
 ~~~
 
-For a standalone executable, run `uv tool install "git+https://github.com/shihao-zhang/practice2bench.git@v0.2.0a4"`. From the checkout, use `uv run p2b --help` to explore the commands.
+For a standalone executable, run `uv tool install "git+https://github.com/shihao-zhang/practice2bench.git@v0.2.0a5"`. From the checkout, use `uv run p2b --help` to explore the commands.
 
 The replay imports the session, freezes two files, replays the **recorded synthetic expert's** decision and blind rubric, reveals the candidate, and validates the task. It verifies three saved outputs, runs one real Codex on the task, then writes the per-criterion report to `runs/first-review/report.json`. The live step uses an explicitly minimal configuration, a 120-second SUT timeout and a 240-second batch budget. Provider latency and first-install downloads affect elapsed time. Add `--offline` to exercise authoring and score the saved outputs using local recorded decisions.
 

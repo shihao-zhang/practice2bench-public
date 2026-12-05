@@ -28,5 +28,15 @@
       "status": "unmet",
       "reason": "扣减处缺对应条款，且缺失扣减。"
     }
+  },
+  "7c79d69b262f9e47ed299f79aec05e491eded76691e2cb18be5bb9ed4c438c32": {
+    "invoice": {
+      "status": "met",
+      "reason": "R08 is zero in both tables. The answer explains that the invoice is missing and reimbursement is pending."
+    },
+    "citations": {
+      "status": "met",
+      "reason": "The R06 refusal cites article 3 and R08 cites article 4. The R03 hotel adjustment cites article 2."
+    }
   }
 }

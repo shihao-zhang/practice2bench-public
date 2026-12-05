@@ -1,0 +1,10 @@
+边界覆盖 · Boundary coverage
+独立正例 · alt_anthropic · claude-sonnet-5-5-low
+校准所用 judge · fake
+预录判定用于调试。judge 的可靠性需独立盲标验证。
+total · 两侧均有 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 should_fail
+lodging · 两侧均有 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 should_fail
+meal · 两侧均有 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 should_fail
+invoice · 两侧均有 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 should_fail · 需人工复核
+citations · 两侧均有 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 should_fail · 需人工复核
+group · 仅圈内 · 圈内 adjacent, alt_anthropic, alt_correct, should_pass · 圈外 无

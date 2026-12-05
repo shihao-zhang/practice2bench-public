@@ -37,6 +37,7 @@ from practice2bench.harness.snapshot import (
     safe_file,
 )
 from practice2bench.harness.vendors import UNPINNED, model_vendor
+from practice2bench.taskpack.coverage import boundary_view
 from practice2bench.taskpack.deliverables import DEFAULT_DOCUMENT, read_deliverables
 from practice2bench.taskpack.pack import validate_pack
 from practice2bench.taskpack.storage import bundled_path
@@ -455,6 +456,7 @@ def run_combos(
                     )
         out.mkdir(parents=True, exist_ok=True)
         batch_id = uuid.uuid4().hex
+        coverage = boundary_view(task, validated)
         rows = []
         pending = []
         # Delay external judging until the actual model identities from every
@@ -477,6 +479,7 @@ def run_combos(
                     timeout_seconds=timeout,
                     budget_seconds=budget,
                     rubric_revision=validated["revision_sha256"],
+                    boundary_coverage=coverage,
                     data_flow_plan=plans[index],
                     effective_config_sha256=plans[index]["effective_config_sha256"],
                 )

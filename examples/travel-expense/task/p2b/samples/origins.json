@@ -1,0 +1,20 @@
+{
+  "author_models": [
+    "gemini-pro-orchestrator"
+  ],
+  "author_vendors": [
+    "google",
+    "openai"
+  ],
+  "samples": {
+    "alt_anthropic": {
+      "kind": "alt_correct",
+      "origin": "independent_model",
+      "model": "claude-sonnet-5-5-low",
+      "vendor": "anthropic",
+      "harness": "antigravity",
+      "prompt_sha256": "e7c27c78d0c637e07aa86618cc8b065b7786f27d4e40754993c9833a4b669116",
+      "artifact_sha256": "442bbda7250b0f918bf439d068797b4b9b23080428bca3905ba316b1bfde19f1"
+    }
+  }
+}

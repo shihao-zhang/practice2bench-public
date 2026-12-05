@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "sample": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "title": "Sample",
+          "type": "string"
+        },
+        "task_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Task Revision",
+          "type": "string"
+        },
+        "scoring_revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scoring Revision",
+          "type": "string"
+        },
+        "artifact_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "inside",
+            "outside"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "judge": {
+          "title": "Judge",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "pass",
+            "valid_fail",
+            "undecidable",
+            "infra_error",
+            "timeout"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "inside": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "title": "Inside",
+          "type": "array"
+        },
+        "outside": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "title": "Outside",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "needs_human_review": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "title": "Needs Human Review",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sample",
+        "task_id",
+        "task_revision",
+        "scoring_revision",
+        "artifact_sha256",
+        "side",
+        "judge",
+        "outcome",
+        "inside",
+        "outside",
+        "excluded",
+        "needs_human_review"
+      ],
+      "title": "Observation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": 1,
+      "title": "Format",
+      "type": "integer"
+    },
+    "calibrated_at": {
+      "format": "date-time",
+      "title": "Calibrated At",
+      "type": "string"
+    },
+    "inputs_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Inputs Sha256",
+      "type": "string"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "title": "Observations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "calibrated_at",
+    "inputs_sha256",
+    "observations"
+  ],
+  "title": "BoundaryRecord",
+  "type": "object"
+}

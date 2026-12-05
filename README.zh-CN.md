@@ -1,6 +1,6 @@
 # practice2bench
 
-**实验版本 v0.2.0a4 · Python 3.11+ · MIT**
+**实验版本 v0.2.0a5 · Python 3.11+ · MIT**
 
 把专家在真实工作中纠正或提前避免的一次错误做成回归题，用来检验换模型或 harness 后的表现。先冻结当时能看到的材料，再盲访谈、定判据、揭开终稿。每条要求都可以回到原材料核对。
 
@@ -15,12 +15,12 @@
 准备 [uv](https://docs.astral.sh/uv/) 和已登录的 Codex CLI 后，执行以下命令。每次重放选一个新的输出目录。
 
 ~~~powershell
-git clone --branch v0.2.0a4 --depth 1 https://github.com/shihao-zhang/practice2bench.git
+git clone --branch v0.2.0a5 --depth 1 https://github.com/shihao-zhang/practice2bench.git
 cd practice2bench
 uv run --locked p2b demo --out runs/first-review
 ~~~
 
-需要独立安装命令行工具时，可运行 `uv tool install "git+https://github.com/shihao-zhang/practice2bench.git@v0.2.0a4"`。加 `--offline` 可在本机重放出题过程，并使用预录判定复核三份产物。
+需要独立安装命令行工具时，可运行 `uv tool install "git+https://github.com/shihao-zhang/practice2bench.git@v0.2.0a5"`。加 `--offline` 可在本机重放出题过程，并使用预录判定复核三份产物。
 
 快速上手会导入合成会话、冻结制度和明细、重放模拟专家的可作答确认及盲访谈判据，揭开候选文档后校验题包。随后复核三份已保存的产物，让真实 Codex 独立完成一次审核，再写出 `runs/first-review/report.json`。示例使用单独的最小配置，单次作答超时为 120 秒，整批预算为 240 秒，首次下载和模型服务耗时会影响用时。
 

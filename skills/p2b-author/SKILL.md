@@ -25,6 +25,6 @@ B 结束时导出含双方消息的揭开前记录 `TRANSCRIPT`。由 A 保存�
 
 6. **揭开并对照。** 专家结束盲访谈后运行 `p2b author reveal TASK`。先用 `author context --plan` 核对新加入的文件，再读 `p2b author context TASK --json`。候选原件存于 `solution/candidate/`，工作副本在 `p2b/samples/should_pass/`。按草稿逐条检查它；每条新增或改动的判据都问专家「这条依据在当时是否可得？」依据写入 `basis_available_at_t0`（`yes`、`no`、`unknown`），结论写入访谈记录。把事后才知道的要求移出计分或改写为合理的澄清行为。修改已冻结判据时递增其版本。CLI 根据揭开时的草稿自动标记后改项。
 
-7. **造对照样本。** 与专家一起制作应通过、应失败、不同但正确三份产物，分别存入 `p2b/samples/should_pass/`、`should_fail/`、`alt_correct/`。候选若有错，留下判断依据并另行制作合格样本。在 `adjacent/` 写明只改哪个关键条件，以及预期行为保持还是改变。用 `p2b pack init` 为该相邻案例创建同题族的独立题包，采用新的材料快照，先写预期再看结果。
+7. **检验正确答案的范围。** 将已复核的应通过与应失败产物放在 `p2b/samples/should_pass/` 和 `should_fail/`。请专家亲手另写一份不同但正确的答案，或请来自另一家厂商的模型在全新会话里只读题面和当时材料作答。专家按同一套要求验收，保存为 `alt_correct/` 或另一个以 `alt_correct` 为种类的样本目录。把出题模型及参与厂商、每份样本的种类和来源写入 `p2b/samples/origins.json`。独立模型须记录模型与厂商。由专家口述、Agent 代写的产物按实际作者记录。只改一个关键条件时，在 `adjacent/` 先写明行为应保持还是改变，再用 `p2b pack init` 为相邻案例建立同题族的独立题包。
 
-8. **先调试，再验证。** 运行 `p2b pack validate TASK --json` 检查锚点、资格、版本与工时，再对各产物运行 `p2b verify TASK ARTIFACT --plan` 和 `p2b verify TASK ARTIFACT --json`。用逐条结果找出错拒、漏判或含混的判据，修订后再次校验。请专家记录最卡的一步和仍有分歧的要求。对照样本只用于调试，独立盲标样本通过验证后才可将相应 judged 判据标为 `validated: true`，保留验证依据。
+8. **先调试，再验证。** 用 `p2b pack validate TASK --json` 核对引文、资格、版本与样本来源。选定独立 judge 后，用 `p2b pack calibrate TASK --judge HARNESS:MODEL --plan` 核对数据去向，再去掉 `--plan` 执行。有相邻题时加 `--adjacent-task VARIANT --adjacent-side inside` 或 `outside`。查看 `p2b/boundary.json` 里的逐条结果，尤其是只检验过一侧、意外拒绝或放过的答案。请专家复核并记下分歧。修订判据后再次校验和校准。对照样本用于调试，judge 的可靠性须通过独立盲标验证。报告提示“疑似题目问题”时，先核对材料、正确样本和可澄清项，按专家结论执行 `p2b task review TASK --resolve NOTE`。

@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "calibrated_at": "2026-12-05T08:37:10.729517Z",
+  "inputs_sha256": "809060251a3558849a9e0aa253b47c26b3e912b0fbf7cb249c2716c71913bbd1",
+  "observations": [
+    {
+      "sample": "alt_correct",
+      "task_id": "travel-expense-tools",
+      "task_revision": "10135a6e26ade93526f8633ead8f19db03b5c6acf00ec6f9c60365c4060fb194",
+      "scoring_revision": "3f9c49ec8e5df6f8ac1554cfeb5fb493f005d76bc133eacb6fa95d177382fc39",
+      "artifact_sha256": "cd2763d0db0a529f664cec3a407187f63dd3d04dff8aaac601836da489b2e494",
+      "side": "inside",
+      "judge": "fake",
+      "outcome": "pass",
+      "inside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations",
+        "group"
+      ],
+      "outside": [],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "should_fail",
+      "task_id": "travel-expense-tools",
+      "task_revision": "10135a6e26ade93526f8633ead8f19db03b5c6acf00ec6f9c60365c4060fb194",
+      "scoring_revision": "3f9c49ec8e5df6f8ac1554cfeb5fb493f005d76bc133eacb6fa95d177382fc39",
+      "artifact_sha256": "abe85f15505acdc50a05e81663fd6a1ca1bf0a96c6c4740f37512619c876c09b",
+      "side": "outside",
+      "judge": "fake",
+      "outcome": "valid_fail",
+      "inside": [
+        "group"
+      ],
+      "outside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations"
+      ],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    },
+    {
+      "sample": "should_pass",
+      "task_id": "travel-expense-tools",
+      "task_revision": "10135a6e26ade93526f8633ead8f19db03b5c6acf00ec6f9c60365c4060fb194",
+      "scoring_revision": "3f9c49ec8e5df6f8ac1554cfeb5fb493f005d76bc133eacb6fa95d177382fc39",
+      "artifact_sha256": "2ac563e5e23bb7e65fcf13de7d294370551c87ac8c9fbae8732daa0ee3a82cb7",
+      "side": "inside",
+      "judge": "fake",
+      "outcome": "pass",
+      "inside": [
+        "total",
+        "lodging",
+        "meal",
+        "invoice",
+        "citations",
+        "group"
+      ],
+      "outside": [],
+      "excluded": [],
+      "needs_human_review": [
+        "invoice",
+        "citations"
+      ]
+    }
+  ]
+}

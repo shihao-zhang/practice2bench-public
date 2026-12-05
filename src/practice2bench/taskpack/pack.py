@@ -15,6 +15,8 @@ from pydantic import BaseModel
 from .blind import blind_record, check_blind_inputs
 from .deliverables import read_deliverables
 from .models import Anchor, Criterion, Task, criteria_schema
+from .samples import KINDS as SAMPLE_NAMES
+from .samples import sample_summary
 from .storage import (
     bundled_path,
     digest,
@@ -34,7 +36,6 @@ STATE_FILE = "p2b/authoring.json"
 TASK_FILE = "p2b/task.yaml"
 CRITERIA_FILE = "p2b/criteria.yaml"
 MATERIALS = "environment/materials"
-SAMPLE_NAMES = ("should_pass", "should_fail", "alt_correct", "adjacent")
 
 
 def read_task(pack: Path) -> Task:
@@ -347,6 +348,7 @@ def _validate(pack: Path, persist: bool) -> dict[str, Any]:
     task.first_validated_at = datetime.fromisoformat(first)
     task.scoring_eligible = task.eligible
     task_json = task.model_dump(mode="json")
+    samples = sample_summary(pack, task.eligible)
     criteria_json = [c.model_dump(mode="json") for c in criteria]
     if persist:
         write_yaml(pack / CRITERIA_FILE, criteria_json)
@@ -369,6 +371,8 @@ def _validate(pack: Path, persist: bool) -> dict[str, Any]:
         "version": task.version,
         "scoring_eligible": task.eligible,
         "criteria_count": len(criteria),
+        "samples": samples,
+        "warnings": samples["warnings"],
         "first_validated_at": first,
         "work_seconds": work_seconds,
         "revision_sha256": revision,
